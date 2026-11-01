@@ -64,6 +64,43 @@
             -webkit-touch-callout: none;
         }
     </style>
+
+    <!-- Pindahkan script proteksi long-press KE LUAR tag style -->
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            let touchTimer = null;
+            const wrapper = document.getElementById('examWrapper');
+
+            if (wrapper) {
+                // Deteksi saat layar/bingkai disentuh lama
+                wrapper.addEventListener('touchstart', (e) => {
+                    // Abaikan jika yang disentuh adalah tombol navigasi resmi (seperti tombol zoom atau keluar)
+                    if (e.target.closest('button')) return;
+
+                    // Mulai hitung durasi sentuhan (misalnya ditekan lebih dari 600ms)
+                    touchTimer = setTimeout(() => {
+                        if (typeof triggerViolation === 'function') {
+                            triggerViolation("DETEKSI LONG-PRESS / UPAYA MENGAKALI LAYAR");
+                        }
+                    }, 600); // 600 milidetik
+                });
+
+                wrapper.addEventListener('touchend', () => {
+                    if (touchTimer) {
+                        clearTimeout(touchTimer);
+                        touchTimer = null;
+                    }
+                });
+
+                wrapper.addEventListener('touchmove', () => {
+                    if (touchTimer) {
+                        clearTimeout(touchTimer);
+                        touchTimer = null;
+                    }
+                });
+            }
+        });
+    </script>
 </head>
 <body class="flex items-center justify-center p-4">
     <!-- Efek Bayangan Gradasi Lembut di Background -->
