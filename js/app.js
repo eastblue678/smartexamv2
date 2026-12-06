@@ -190,35 +190,35 @@ async function fetchAndRenderActiveExams(student) {
 
         const gradeLevel = String(student.grade_level || student.class_name || "")
             .match(/[0-9]+/)?.[0] || "";
-
-        const studentGroup = (student.description || "ISLAM")
-            .toUpperCase()
-            .trim();
-
-        let validExams = [];
-
-        if (exams && exams.length > 0) {
-            exams.forEach(exam => {
-                const targets = (exam.target_class || "")
-                    .toUpperCase()
-                    .split(',')
-                    .map(t => t.trim())
-                    .filter(Boolean);
-
-                const isAll = targets.includes('ALL');
-                const isGradeMatch = gradeLevel && targets.includes(gradeLevel);
-                const isClassMatch = studentClass && targets.includes(studentClass);
-
-                const groupTarget = `${studentGroup}${gradeLevel}`;
-                const isGroupMatch = gradeLevel && targets.includes(groupTarget);
-
-                if (isAll || isGradeMatch || isClassMatch || isGroupMatch) {
-                    validExams.push(exam);
-                }
-            });
-        }
-
-        if (validExams.length === 0) {
+       
+       const studentGroup = (student.description || "ISLAM")
+          .toUpperCase()
+          .trim();
+       
+       let validExams = [];
+       
+       if (exams && exams.length > 0) {
+          exams.forEach(exam => {
+             const targets = (exam.target_class || "")
+                .toUpperCase()
+                .split(',')
+                .map(t => t.trim())
+                .filter(Boolean);
+             
+             const isAll = targets.includes('ALL');
+             const isGradeMatch = gradeLevel && targets.includes(gradeLevel);
+             const isClassMatch = studentClass && targets.includes(studentClass);
+             
+             const groupTarget = `${studentGroup}${gradeLevel}`;
+             const isGroupMatch = gradeLevel && targets.includes(groupTarget);
+             
+             if (isAll || isGradeMatch || isClassMatch || isGroupMatch) {
+                validExams.push(exam);
+             }
+          });
+       }
+       
+       if (validExams.length === 0) {
             container.innerHTML = `
                 <div class="bg-white/40 backdrop-blur-md border border-white/60 rounded-2xl p-4 text-center">
                     <i class="fas fa-calendar-xmark text-purple-500 text-xl mb-1.5"></i>
