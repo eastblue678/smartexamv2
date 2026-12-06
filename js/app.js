@@ -1162,6 +1162,13 @@ async function resetExamSession(finalStatus = null) {
         examWrapper.classList.replace('flex', 'hidden');
     }
 
+   // Tutup layar ujian terkunci agar halaman login terlihat kembali.
+   const lockScreen = document.getElementById('lockScreen');
+   if (lockScreen) {
+    lockScreen.classList.add('hidden');
+    lockScreen.classList.remove('flex');
+   }
+
     const studentSection = document.getElementById('studentSection');
     if (studentSection) studentSection.classList.add('hidden');
 
