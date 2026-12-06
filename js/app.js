@@ -498,78 +498,99 @@ function tampilkanModalWaktuHabis() {
    membaca _config
    ===================================================== */
 async function loadExamConfig() {
-    try {
-        const { data, error } = await db
-            .from('_config')
-            .select('key, value')
-            .in('school_npsn', [sessionData.npsn, 'GLOBAL']);
+    const npsn = String(sessionData.npsn || '').trim();
 
-        if (error) throw error;
+    if (!npsn) throw new Error('NPSN sekolah tidak ditemukan.');
 
-        const config = {};
+    const { data, error } = await db
+        .from('_config')
+        .select('school_npsn, key, value')
+        .in('school_npsn', [npsn, 'GLOBAL']);
 
-        // GLOBAL sebagai nilai awal
-        (data || [])
-            .filter(row => row.school_npsn === 'GLOBAL')
-            .forEach(row => {
-                config[row.key] = row.value;
-            });
+    if (error) throw error;
 
-        // Konfigurasi sekolah menimpa GLOBAL
-        (data || [])
-            .filter(row => row.school_npsn === sessionData.npsn)
-            .forEach(row => {
-                config[row.key] = row.value;
-            });
+    const config = {};
 
-        sessionData.allow_multi_device =
-            String(config.allow_multi_device).toUpperCase() === 'TRUE';
+    // GLOBAL sebagai konfigurasi dasar.
+    (data || []).forEach(row => {
+        if (String(row.school_npsn).toUpperCase() === 'GLOBAL') {
+            config[String(row.key).toLowerCase()] = String(row.value).trim();
+        }
+    });
 
-        sessionData.auto_kick_enabled =
-            String(config.auto_kick_enabled).toUpperCase() === 'TRUE';
+    // Konfigurasi sekolah menimpa GLOBAL.
+    (data || []).forEach(row => {
+        if (String(row.school_npsn).trim() === npsn) {
+            config[String(row.key).toLowerCase()] = String(row.value).trim();
+        }
+    });
 
-        sessionData.heartbeat_enabled =
-            String(config.heartbeat_enabled).toUpperCase() === 'TRUE';
+    const bool = (value, fallback) => {
+        if (value == null || value === '') return fallback;
+        return String(value).trim().toUpperCase() === 'TRUE';
+    };
 
-        sessionData.max_violation =
-            String(config.max_violation || 'UNLIMITED').toUpperCase();
+    sessionData.allow_multi_device =
+        bool(config.allow_multi_device, false);
 
-        sessionData.minExitMinutes =
-            parseInt(config.min_exit_minutes || 0, 10);
+    sessionData.auto_kick_enabled =
+        bool(config.auto_kick_enabled, false);
 
-    } catch (err) {
-        console.error('Gagal membaca konfigurasi:', err);
-        throw err;
-    }
+    sessionData.heartbeat_enabled =
+        bool(config.heartbeat_enabled, true);
+
+    sessionData.max_violation =
+        String(config.max_violation || 'UNLIMITED').toUpperCase();
+
+    sessionData.minExitMinutes =
+        Math.max(0, parseInt(config.min_exit_minutes || '0', 10) || 0);
+
+    console.log('CONFIG AKTIF:', {
+        npsn,
+        allow_multi_device: sessionData.allow_multi_device,
+        auto_kick_enabled: sessionData.auto_kick_enabled,
+        max_violation: sessionData.max_violation
+    });
+
+    return config;
 }
 /* =====================================================
    HEARTBEAT & SESSION MANAGEMENT (SUPABASE UPSERT)
    ===================================================== */
 async function recordSessionToSupabase(status = 'ONLINE') {
     try {
+        const deviceId = getSmartExamDeviceId();
+
         const deviceInfo = [
-            navigator.platform || 'Unknown Platform',
-            navigator.userAgent || 'Unknown Browser'
+            `device_id=${deviceId}`,
+            navigator.platform || 'Unknown',
+            navigator.userAgent || 'Unknown'
         ].join(' | ');
 
-        // Periksa apakah akun sedang digunakan perangkat lain
         if (!sessionData.allow_multi_device) {
-            const { data: existingSessions, error: checkError } = await db
+            const { data: sessions, error: checkError } = await db
                 .from('exam_sessions')
                 .select('device_info, status')
+                .eq('school_npsn', sessionData.npsn)
                 .eq('student_nisn', sessionData.nisn)
-                .eq('exam_id', sessionData.exam_id)
                 .in('status', ['ONLINE', 'AWAY']);
 
             if (checkError) throw checkError;
 
-            const otherDevice = (existingSessions || []).find(
-                row => row.device_info !== deviceInfo
-            );
+            const otherDevice = (sessions || []).some(row => {
+                const match = String(row.device_info || '')
+                    .match(/device_id=([^\s|]+)/i);
+
+                // Sesi lama tanpa device_id dianggap berbeda
+                // agar tidak otomatis mengambil alih sesi aktif.
+                if (!match) return true;
+
+                return match[1] !== deviceId;
+            });
 
             if (otherDevice) {
                 handleSessionExpired(
-                    'Akun sedang digunakan di perangkat lain.'
+                    'Akun ini sedang digunakan pada perangkat lain.'
                 );
                 return false;
             }
@@ -583,9 +604,9 @@ async function recordSessionToSupabase(status = 'ONLINE') {
                 student_name: sessionData.student_name,
                 student_class: sessionData.student_class,
                 room_name: sessionData.room_name || null,
-                exam_id: sessionData.exam_id,
+                exam_id: String(sessionData.exam_id),
                 subject: sessionData.subject,
-                status: status,
+                status,
                 device_info: deviceInfo,
                 last_seen: new Date().toISOString()
             }, {
@@ -597,11 +618,10 @@ async function recordSessionToSupabase(status = 'ONLINE') {
         return true;
 
     } catch (err) {
-        console.error('Gagal menyimpan sesi:', err);
+        console.error('Gagal menyimpan/memeriksa sesi:', err);
         return false;
     }
 }
-
 function startHeartbeat() {
     if (sessionData.heartbeatInterval) {
         clearInterval(sessionData.heartbeatInterval);
@@ -799,43 +819,49 @@ function handleIosBlurAction() {
 // Mencatat pelanggaran dan menjalankan auto-kick.
 
 async function triggerViolation(type) {
-    if (!isExamActive || window.isForceClosing) return;
+    if (!isExamActive || window.isForceClosing || violationProcessing) return;
 
     const now = Date.now();
     if (now - lastViolationTime < violationCooldown) return;
+
     lastViolationTime = now;
+    violationProcessing = true;
 
     const audio = document.getElementById('alarmAudio');
     if (audio) audio.play().catch(() => {});
 
-    const normalizedType = String(type || '').toUpperCase();
+    const normalized = String(type || '').toUpperCase();
 
-    let violationName = 'Keluar Mode Ujian';
-    if (normalizedType.includes('PINDAH TAB') ||
-        normalizedType.includes('MINIMIZE')) {
-        violationName = 'Pindah Tab';
-    }
+    const violationName =
+        normalized.includes('PINDAH TAB') ||
+        normalized.includes('MINIMIZE')
+            ? 'Pindah Tab'
+            : 'Keluar Mode Ujian';
 
     try {
-        // Hitung pelanggaran sebelumnya untuk murid dan ujian ini.
         const { count, error: countError } = await db
             .from('exam_violations')
             .select('id', { count: 'exact', head: true })
+            .eq('school_npsn', sessionData.npsn)
             .eq('student_nisn', sessionData.nisn)
             .eq('exam_id', String(sessionData.exam_id));
 
         if (countError) throw countError;
 
-        const violationNumber = (count || 0) + 1;
+        const number = (Number(count) || 0) + 1;
 
-        const maxLimit = String(sessionData.max_violation).toUpperCase();
-        const isBlocked =
+        const limitText = String(sessionData.max_violation)
+            .trim().toUpperCase();
+
+        const limit = Number(limitText);
+
+        const blocked =
             sessionData.auto_kick_enabled &&
-            maxLimit !== 'UNLIMITED' &&
-            Number(maxLimit) > 0 &&
-            violationNumber >= Number(maxLimit);
+            limitText !== 'UNLIMITED' &&
+            Number.isFinite(limit) &&
+            limit > 0 &&
+            number >= limit;
 
-        // Simpan pelanggaran dengan nomor urut.
         const { error: insertError } = await db
             .from('exam_violations')
             .insert([{
@@ -846,41 +872,54 @@ async function triggerViolation(type) {
                 student_room: sessionData.room_name || null,
                 exam_id: String(sessionData.exam_id),
                 subject: sessionData.subject || '',
-                violation_type: `(${violationNumber}) ${violationName}`,
-                action_taken: isBlocked ? 'BLOCKED' : 'WARNING'
+                violation_type: `(${number}) ${violationName}`,
+                action_taken: blocked ? 'BLOCKED' : 'WARNING'
             }]);
 
         if (insertError) throw insertError;
 
-        if (isBlocked) {
-            const { error: blockError } = await db
+        console.log('PELANGGARAN:', {
+            number,
+            limit,
+            auto_kick: sessionData.auto_kick_enabled,
+            blocked
+        });
+
+        if (blocked) {
+            const { error: sessionError } = await db
                 .from('exam_sessions')
                 .update({
                     status: 'BLOCKED',
                     last_seen: new Date().toISOString()
                 })
+                .eq('school_npsn', sessionData.npsn)
                 .eq('student_nisn', sessionData.nisn)
                 .eq('exam_id', String(sessionData.exam_id));
 
-            if (blockError) throw blockError;
+            if (sessionError) throw sessionError;
 
-            showSecurityModal({
-                title: 'Ujian Dihentikan',
-                subtitle: 'Batas pelanggaran telah tercapai.',
-                message: 'Sesi ujian Anda diblokir oleh sistem.',
-                icon: 'fa-ban'
-            });
+            const { error: studentError } = await db
+                .from('students')
+                .update({ account_status: 'INACTIVE' })
+                .eq('school_npsn', sessionData.npsn)
+                .eq('nisn', sessionData.nisn);
+
+            if (studentError) {
+                console.error('Gagal menonaktifkan akun:', studentError);
+            }
+
+            handleSessionExpired(
+                `Batas maksimal ${limit} pelanggaran telah tercapai. Akun dinonaktifkan.`
+            );
         }
 
     } catch (err) {
         console.error('Gagal mencatat pelanggaran:', err);
-        showNotif(
-            'Pelanggaran terdeteksi, tetapi gagal disimpan. Periksa koneksi.',
-            'error'
-        );
+        showNotif('Gagal menyimpan data pelanggaran.', 'error');
+    } finally {
+        violationProcessing = false;
     }
 }
-
 // Fungsi untuk kembali ke fullscreen.
 async function kembaliKeFullscreen() {
     const success = await enterFullscreen();
