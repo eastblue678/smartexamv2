@@ -16,10 +16,15 @@ window.sessionData = {
     npsn: "",
     nisn: "",
     student_name: "",
+    student_class: "",
+    room_name: "",
     exam_id: "",
+    subject: "",
     exit_token: "",
     userIP: "0.0.0.0",
     wakeLock: null,
+    heartbeatInterval: null,
+
     minExitMinutes: 0,
     max_violation: "UNLIMITED",
     auto_kick_enabled: false,
@@ -115,11 +120,11 @@ async function handleLogin(e) {
     
     try {
         const { data: student, error: studentError } = await db
-            .from('students')
-            .select('nisn, school_npsn, full_name, class_name, grade_level, description, account_status')
-            .eq('nisn', nisnInput)
-            .eq('school_npsn', selectedNpsn)
-            .maybeSingle();
+           .from('students')
+           .select('nisn, school_npsn, full_name, class_name, room_name, grade_level, description, account_status')
+           .eq('nisn', nisnInput)
+           .eq('school_npsn', selectedNpsn)
+           .maybeSingle();
 
         if (studentError || !student) {
             showNotif('NISN tidak ditemukan pada sekolah tersebut', 'error');
@@ -130,10 +135,12 @@ async function handleLogin(e) {
             showNotif('Akun dinonaktifkan karena pelanggaran ujian', 'error');
             return;
         }
-
-        sessionData.nisn = student.nisn;
-        sessionData.student_name = student.full_name;
-        sessionData.npsn = student.school_npsn;
+       
+       sessionData.nisn = student.nisn;
+       sessionData.student_name = student.full_name;
+       sessionData.npsn = student.school_npsn;
+       sessionData.student_class = student.class_name || "";
+       sessionData.room_name = student.room_name || "";
 
         // Cek "Ingat ID saya"
         const remember = document.getElementById('rememberId')?.checked;
@@ -175,7 +182,11 @@ async function fetchAndRenderActiveExams(student) {
     const container = document.getElementById('examContainer');
     if (!container) return;
 
-    container.innerHTML = `<div class="p-3 text-center text-xs text-slate-500"><i class="fas fa-spinner fa-spin mr-2"></i> Memuat jadwal ujian...</div>`;
+    container.innerHTML = `
+        <div class="p-3 text-center text-xs text-slate-500">
+            <i class="fas fa-spinner fa-spin mr-2"></i>
+            Memuat jadwal ujian...
+        </div>`;
 
     try {
         const { data: exams, error } = await db
@@ -186,73 +197,105 @@ async function fetchAndRenderActiveExams(student) {
 
         if (error) throw error;
 
-        const studentClass = (student.class_name || "").toUpperCase().trim();
+        const studentClass = String(student.class_name || '')
+            .toUpperCase().trim();
 
-        const gradeLevel = String(student.grade_level || student.class_name || "")
-            .match(/[0-9]+/)?.[0] || "";
-       
-       const studentGroup = (student.description || "ISLAM")
-          .toUpperCase()
-          .trim();
-       
-       let validExams = [];
-       
-       if (exams && exams.length > 0) {
-          exams.forEach(exam => {
-             const targets = (exam.target_class || "")
+        const gradeLevel = String(student.grade_level || student.class_name || '')
+            .match(/[0-9]+/)?.[0] || '';
+
+        // Description berisi kelompok yang dipisahkan koma.
+        // Jika description kosong, murid dianggap ISLAM.
+        const rawDescription = String(student.description || '').trim();
+
+        const studentGroups = rawDescription
+            .toUpperCase()
+            .split(',')
+            .map(group => group.trim())
+            .filter(Boolean);
+
+        if (!rawDescription) {
+            studentGroups.push('ISLAM');
+        }
+
+        const validExams = (exams || []).filter(exam => {
+            const targets = String(exam.target_class || '')
                 .toUpperCase()
                 .split(',')
-                .map(t => t.trim())
+                .map(target => target.trim())
                 .filter(Boolean);
-             
-             const isAll = targets.includes('ALL');
-             const isGradeMatch = gradeLevel && targets.includes(gradeLevel);
-             const isClassMatch = studentClass && targets.includes(studentClass);
-             
-             const groupTarget = `${studentGroup}${gradeLevel}`;
-             const isGroupMatch = gradeLevel && targets.includes(groupTarget);
-             
-             if (isAll || isGradeMatch || isClassMatch || isGroupMatch) {
-                validExams.push(exam);
-             }
-          });
-       }
-       
-       if (validExams.length === 0) {
+
+            return targets.some(target => {
+                if (target === 'ALL') return true;
+                if (target === studentClass) return true;
+                if (target === gradeLevel) return true;
+
+                // Target kelompok: ISLAM7, KRISTEN7, PJOK7, IPA7, dll.
+                const match = target.match(/^([A-Z_]+)(\d+)$/);
+
+                if (match) {
+                    const targetGroup = match[1];
+                    const targetGrade = match[2];
+
+                    return (
+                        targetGrade === gradeLevel &&
+                        studentGroups.includes(targetGroup)
+                    );
+                }
+
+                return false;
+            });
+        });
+
+        if (validExams.length === 0) {
             container.innerHTML = `
                 <div class="bg-white/40 backdrop-blur-md border border-white/60 rounded-2xl p-4 text-center">
                     <i class="fas fa-calendar-xmark text-purple-500 text-xl mb-1.5"></i>
-                    <div class="text-xs font-bold text-slate-700">Belum Ada Jadwal Ujian Aktif</div>
-                    <p class="text-[10px] text-slate-500 mt-0.5">Silakan tunggu hingga proktor membuka sesi ujian.</p>
+                    <div class="text-xs font-bold text-slate-700">
+                        Belum Ada Jadwal Ujian Aktif
+                    </div>
+                    <p class="text-[10px] text-slate-500 mt-0.5">
+                        Silakan tunggu hingga proktor membuka sesi ujian.
+                    </p>
                 </div>`;
             return;
         }
 
         let htmlContent = '<div class="space-y-3 text-left">';
 
-        validExams.forEach((exam) => {
-            const startTimeStr = new Date(exam.start_time).toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit'
-            });
+        validExams.forEach(exam => {
+            const startTimeStr = new Date(exam.start_time)
+                .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-            const endTimeStr = new Date(exam.end_time).toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit'
-            });
+            const endTimeStr = new Date(exam.end_time)
+                .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
             htmlContent += `
                 <div class="bg-white/60 backdrop-blur-md rounded-2xl p-3.5 border border-white/80 shadow-sm">
                     <div class="flex items-center justify-between mb-2">
                         <span class="inline-flex items-center gap-1.5 bg-emerald-500/10 text-emerald-700 px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest border border-emerald-500/20">
-                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Tersedia
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                            Tersedia
                         </span>
-                        <span class="text-[10px] font-bold text-slate-500"><i class="far fa-clock mr-1 text-purple-500"></i> ${startTimeStr} - ${endTimeStr}</span>
+                        <span class="text-[10px] font-bold text-slate-500">
+                            <i class="far fa-clock mr-1 text-purple-500"></i>
+                            ${startTimeStr} - ${endTimeStr}
+                        </span>
                     </div>
-                    <h4 class="text-xs font-extrabold text-slate-800 mb-2">${exam.subject} (${exam.duration_minutes} Menit)</h4>
+
+                    <h4 class="text-xs font-extrabold text-slate-800 mb-2">
+                        ${exam.subject} (${exam.duration_minutes} Menit)
+                    </h4>
+
                     <div class="space-y-2">
-                        <input type="text" id="tokenInput_${exam.exam_id}" placeholder="MASUKKAN TOKEN" class="block w-full px-3 py-2 text-center text-xs tracking-[0.2em] text-purple-700 rounded-xl font-black uppercase bg-white/80 border border-white focus:bg-white focus:border-purple-500 outline-none transition-all">
-                        <button onclick="selectAndStartExam(${exam.exam_id}, '${encodeURIComponent(exam.subject)}', '${exam.entry_token}', '${exam.exam_link}', ${exam.duration_minutes}, '${exam.exit_token || ""}')" class="w-full py-2 bg-gradient-to-r from-violet-600 to-pink-500 hover:opacity-95 text-white font-bold rounded-xl text-xs shadow-md shadow-purple-500/20 transition-all">
+                        <input
+                            type="text"
+                            id="tokenInput_${exam.exam_id}"
+                            placeholder="MASUKKAN TOKEN"
+                            class="block w-full px-3 py-2 text-center text-xs tracking-[0.2em] text-purple-700 rounded-xl font-black uppercase bg-white/80 border border-white focus:bg-white focus:border-purple-500 outline-none transition-all">
+
+                        <button
+                            onclick="selectAndStartExam(${JSON.stringify(String(exam.exam_id))}, '${encodeURIComponent(exam.subject)}', '${exam.entry_token}', '${exam.exam_link}', ${exam.duration_minutes}, '${exam.exit_token || ""}')"
+                            class="w-full py-2 bg-gradient-to-r from-violet-600 to-pink-500 hover:opacity-95 text-white font-bold rounded-xl text-xs shadow-md shadow-purple-500/20 transition-all">
                             Mulai Ujian Ini
                         </button>
                     </div>
@@ -263,49 +306,98 @@ async function fetchAndRenderActiveExams(student) {
         container.innerHTML = htmlContent;
 
     } catch (err) {
-        console.error("Gagal memuat jadwal ujian:", err);
+        console.error('Gagal memuat jadwal ujian:', err);
 
         container.innerHTML = `
             <div class="bg-white/40 backdrop-blur-md border border-white/60 rounded-2xl p-4 text-center">
                 <i class="fas fa-triangle-exclamation text-rose-500 text-xl mb-1.5"></i>
-                <div class="text-xs font-bold text-slate-700">Gagal Memuat Jadwal Ujian</div>
-                <p class="text-[10px] text-slate-500 mt-0.5">Periksa koneksi database Anda.</p>
+                <div class="text-xs font-bold text-slate-700">
+                    Gagal Memuat Jadwal Ujian
+                </div>
+                <p class="text-[10px] text-slate-500 mt-0.5">
+                    Periksa koneksi database Anda.
+                </p>
             </div>`;
     }
 }
 /* =====================================================
    EXAM RUNTIME CONTROLLER
    ===================================================== */
-async function selectAndStartExam(examId, subjectEncoded, token, link, durationMinutes, exitToken) {
+async function selectAndStartExam(
+    examId,
+    subjectEncoded,
+    token,
+    link,
+    durationMinutes,
+    exitToken
+) {
     const subject = decodeURIComponent(subjectEncoded);
-    const tokenInput = document.getElementById(`tokenInput_${examId}`).value.toUpperCase().trim();
+    const tokenInput = document
+        .getElementById(`tokenInput_${examId}`)
+        ?.value.toUpperCase().trim() || '';
 
-    if (tokenInput !== token.toUpperCase().trim()) {
+    if (tokenInput !== String(token).toUpperCase().trim()) {
         showNotif('Token ujian salah!', 'error');
         return;
     }
 
-    sessionData.exam_id = subject;
-    sessionData.exit_token = exitToken;
-    document.getElementById('studentSection').dataset.duration = durationMinutes;
+    if (isExamActive) {
+        showNotif('Sesi ujian sedang berjalan.', 'error');
+        return;
+    }
+
+    sessionData.exam_id = String(examId);
+    sessionData.subject = subject;
+    sessionData.exit_token = exitToken || '';
+
+    document.getElementById('studentSection').dataset.duration =
+        durationMinutes;
+
     examLink = link;
 
-    showNotif('Token valid! Membuka soal...', 'success');
+    showNotif('Token valid! Menyiapkan sesi ujian...', 'success');
+
+    // Ambil konfigurasi sebelum sesi dimulai.
+    try {
+        await loadExamConfig();
+    } catch (err) {
+        console.error(err);
+        showNotif('Konfigurasi ujian gagal dimuat.', 'error');
+        return;
+    }
 
     setTimeout(async () => {
-        document.getElementById('examWrapper').classList.replace('hidden', 'flex');
-        document.getElementById('examIframe').src = examLink;
+        const wrapper = document.getElementById('examWrapper');
+        const iframe = document.getElementById('examIframe');
+
+        if (wrapper) wrapper.classList.replace('hidden', 'flex');
+        if (iframe) iframe.src = examLink;
 
         isExamActive = true;
+
+        // Wake Lock tetap menggunakan fungsi yang sudah ada.
         await enterFullscreen();
         aktifkanWakeLock();
 
-        await recordSessionToSupabase('ONLINE', 'FULL');
+        // Pencatatan sesi pertama dilakukan langsung.
+        const saved = await recordSessionToSupabase('ONLINE');
 
+        if (!saved) {
+            showNotif(
+                'Sesi gagal disimpan. Ujian tidak dapat dimulai.',
+                'error'
+            );
+            resetExamSession();
+            return;
+        }
+
+        // Heartbeat berikutnya setiap 60 detik.
         if (sessionData.heartbeat_enabled) {
             startHeartbeat();
         }
-        startTimer(durationMinutes * 60);
+
+        startTimer(Number(durationMinutes) * 60);
+
     }, 1000);
 }
 
@@ -384,82 +476,146 @@ function tampilkanModalWaktuHabis() {
         if (countdown <= 0) {
             clearInterval(interval);
             if (timeUpModal) timeUpModal.classList.replace('flex', 'hidden');
-            resetExamSession();
+            resetExamSession('FINISHED');
         }
     }, 1000);
 }
 
 /* =====================================================
+   membaca _config
+   ===================================================== */
+async function loadExamConfig() {
+    try {
+        const { data, error } = await db
+            .from('_config')
+            .select('key, value')
+            .in('school_npsn', [sessionData.npsn, 'GLOBAL']);
+
+        if (error) throw error;
+
+        const config = {};
+
+        // GLOBAL sebagai nilai awal
+        (data || [])
+            .filter(row => row.school_npsn === 'GLOBAL')
+            .forEach(row => {
+                config[row.key] = row.value;
+            });
+
+        // Konfigurasi sekolah menimpa GLOBAL
+        (data || [])
+            .filter(row => row.school_npsn === sessionData.npsn)
+            .forEach(row => {
+                config[row.key] = row.value;
+            });
+
+        sessionData.allow_multi_device =
+            String(config.allow_multi_device).toUpperCase() === 'TRUE';
+
+        sessionData.auto_kick_enabled =
+            String(config.auto_kick_enabled).toUpperCase() === 'TRUE';
+
+        sessionData.heartbeat_enabled =
+            String(config.heartbeat_enabled).toUpperCase() === 'TRUE';
+
+        sessionData.max_violation =
+            String(config.max_violation || 'UNLIMITED').toUpperCase();
+
+        sessionData.minExitMinutes =
+            parseInt(config.min_exit_minutes || 0, 10);
+
+    } catch (err) {
+        console.error('Gagal membaca konfigurasi:', err);
+        throw err;
+    }
+}
+/* =====================================================
    HEARTBEAT & SESSION MANAGEMENT (SUPABASE UPSERT)
    ===================================================== */
-async function recordSessionToSupabase(status = 'ONLINE', fullscreenStatus = 'FULL') {
+async function recordSessionToSupabase(status = 'ONLINE') {
     try {
-        const deviceInfoStr = `${navigator.platform} | ${navigator.vendor}`;
+        const deviceInfo = [
+            navigator.platform || 'Unknown Platform',
+            navigator.userAgent || 'Unknown Browser'
+        ].join(' | ');
 
-        if (!sessionData.allow_multi_device && status === 'ONLINE') {
-            const { data: existingSessions } = await db
-                .from('live_sessions')
-                .select('*')
+        // Periksa apakah akun sedang digunakan perangkat lain
+        if (!sessionData.allow_multi_device) {
+            const { data: existingSessions, error: checkError } = await db
+                .from('exam_sessions')
+                .select('device_info, status')
                 .eq('student_nisn', sessionData.nisn)
-                .in('session_status', ['ONLINE', 'AWAY']);
+                .eq('exam_id', sessionData.exam_id)
+                .in('status', ['ONLINE', 'AWAY']);
 
-            if (existingSessions && existingSessions.length > 0) {
-                const activeSession = existingSessions[0];
-                if (activeSession.device_info !== deviceInfoStr) {
-                    handleSessionExpired("Akun sedang digunakan di perangkat lain");
-                    return;
-                }
+            if (checkError) throw checkError;
+
+            const otherDevice = (existingSessions || []).find(
+                row => row.device_info !== deviceInfo
+            );
+
+            if (otherDevice) {
+                handleSessionExpired(
+                    'Akun sedang digunakan di perangkat lain.'
+                );
+                return false;
             }
         }
 
-        const { data, error } = await db
-            .from('live_sessions')
+        const { error } = await db
+            .from('exam_sessions')
             .upsert({
                 school_npsn: sessionData.npsn,
                 student_nisn: sessionData.nisn,
                 student_name: sessionData.student_name,
+                student_class: sessionData.student_class,
+                room_name: sessionData.room_name || null,
                 exam_id: sessionData.exam_id,
-                session_status: status,
-                fullscreen_status: fullscreenStatus === 'FULL',
-                browser_info: navigator.userAgent,
-                device_info: deviceInfoStr,
-                ip_address: sessionData.userIP,
+                subject: sessionData.subject,
+                status: status,
+                device_info: deviceInfo,
                 last_seen: new Date().toISOString()
-            }, { onConflict: 'student_nisn,device_info' })
-            .select();
+            }, {
+                onConflict: 'student_nisn,exam_id'
+            });
 
         if (error) throw error;
 
-        if (data && data.length > 0) {
-            const currentSession = data[0];
-            if (currentSession.session_status === 'KICKED') {
-                handleSessionExpired("Akun Anda telah di-kick / dinonaktifkan oleh pengawas.");
-            }
-        }
+        return true;
 
     } catch (err) {
-        console.error('Heartbeat Supabase Error:', err);
+        console.error('Gagal menyimpan sesi:', err);
+        return false;
     }
 }
 
 function startHeartbeat() {
-    recordSessionToSupabase('ONLINE', 'FULL');
+    if (sessionData.heartbeatInterval) {
+        clearInterval(sessionData.heartbeatInterval);
+    }
 
-    sessionData.heartbeatInterval = setInterval(() => {
+    sessionData.heartbeatInterval = setInterval(async () => {
         if (!isExamActive) return;
+
         if (!sessionData.heartbeat_enabled) {
             clearInterval(sessionData.heartbeatInterval);
             return;
         }
 
         const isVisible = !document.hidden;
-        const isFullscreen = !!document.fullscreenElement || !!document.webkitFullscreenElement;
+        const isFullscreen =
+            !!document.fullscreenElement ||
+            !!document.webkitFullscreenElement;
 
-        let st = "ONLINE";
-        if (!isVisible || (!isIOS && !isFullscreen)) st = "AWAY";
+        let status = 'ONLINE';
 
-        recordSessionToSupabase(st, isFullscreen ? 'FULL' : 'WINDOWED');
-    }, 15000);
+        if (!isVisible || (!isIOS && !isFullscreen)) {
+            status = 'AWAY';
+        }
+
+        await recordSessionToSupabase(status);
+
+    }, 60000);
 }
 
 function handleSessionExpired(message) {
@@ -507,55 +663,83 @@ document.addEventListener("fullscreenchange", () => {
 });
 
 /* =====================================================
-   SECURITY & VIOLATION LOGIC (OPTIMIZED FOR ANDROID & iOS)
+   SECURITY & VIOLATION LOGIC
    ===================================================== */
+
 let iosViolationTimeout = null;
+let violationProcessing = false;
 
-// Deteksi Hilang Fokus (Blur) dengan toleransi khusus iOS
-window.addEventListener("blur", () => {
-    const delayTime = isIOS ? 500 : 300;
-    
+
+// Deteksi kehilangan fokus.
+window.addEventListener('blur', () => {
+    if (!isExamActive || window.isForceClosing) return;
+
+    if (isIOS) {
+        handleIosBlurAction();
+        return;
+    }
+
     setTimeout(() => {
-        if (isExamActive && !window.isForceClosing && !document.hasFocus()) {
-            if (isIOS) {
-                // Peringatan halus untuk iOS agar terhindar dari false positive keyboard/Safari UI
-                const audio = document.getElementById('alarmAudio');
-                if (audio) audio.play();
-                const lockScreen = document.getElementById('lockScreen');
-                if (lockScreen) {
-                    lockScreen.classList.remove('hidden');
-                    lockScreen.classList.add('flex');
-                }
-            } else {
-                triggerViolation("MENGGUNAKAN OVERLAY / KELUAR APLIKASI");
-            }
+        if (
+            isExamActive &&
+            !window.isForceClosing &&
+            !document.hasFocus()
+        ) {
+            triggerViolation('Keluar dari Layar (1)');
         }
-    }, delayTime);
+    }, 300);
 });
 
-window.addEventListener("focus", () => {
-    if (isExamActive) {
-        stopAlarm();
+
+// Ketika kembali ke halaman ujian.
+window.addEventListener('focus', () => {
+    if (!isExamActive) return;
+
+    stopAlarm();
+
+    if (iosViolationTimeout) {
+        clearTimeout(iosViolationTimeout);
+        iosViolationTimeout = null;
     }
 });
 
-document.addEventListener("visibilitychange", () => {
-    if (isExamActive && document.hidden && document.visibilityState === "hidden") {
-        if (!isIOS) {
-            triggerViolation("PINDAH TAB");
+
+// Deteksi perpindahan tab.
+document.addEventListener('visibilitychange', () => {
+    if (!isExamActive || window.isForceClosing) return;
+
+    if (document.visibilityState === 'hidden') {
+        if (isIOS) {
+            handleIosBlurAction();
+        } else {
+            triggerViolation('Pindah Tab (2)');
         }
-    } else if (!document.hidden) {
+    } else {
         stopAlarm();
+
+        if (iosViolationTimeout) {
+            clearTimeout(iosViolationTimeout);
+            iosViolationTimeout = null;
+        }
     }
 });
 
-document.addEventListener("fullscreenchange", () => {
-    if (isIOS) return; // Lewati pemeriksaan fullscreen ketat untuk iOS
-    
+
+// Deteksi keluar fullscreen untuk perangkat non-iOS.
+document.addEventListener('fullscreenchange', () => {
+    if (isIOS) return;
+
     setTimeout(() => {
-        if (isExamActive && !window.isForceClosing && !document.fullscreenElement && document.visibilityState === "visible") {
-            triggerViolation("KELUAR FULLSCREEN");
+        if (
+            isExamActive &&
+            !window.isForceClosing &&
+            !document.fullscreenElement &&
+            document.visibilityState === 'visible'
+        ) {
+            triggerViolation('Keluar dari Layar (1)');
+
             const lockScreen = document.getElementById('lockScreen');
+
             if (lockScreen) {
                 lockScreen.classList.remove('hidden');
                 lockScreen.classList.add('flex');
@@ -564,39 +748,24 @@ document.addEventListener("fullscreenchange", () => {
     }, 300);
 });
 
+
+// Deteksi tambahan untuk iOS.
 if (isIOS) {
-    document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "hidden") {
-            handleIosBlurAction();
-        } else {
-            stopAlarm();
-            if (iosViolationTimeout) {
-                clearTimeout(iosViolationTimeout);
-                iosViolationTimeout = null;
-            }
-        }
-    });
-
-    window.addEventListener("pagehide", () => { handleIosBlurAction(); });
-
-    window.addEventListener("focus", () => {
-        if (isExamActive) {
-            stopAlarm();
-            if (iosViolationTimeout) {
-                clearTimeout(iosViolationTimeout);
-                iosViolationTimeout = null;
-            }
-        }
+    window.addEventListener('pagehide', () => {
+        handleIosBlurAction();
     });
 }
 
+
+// Toleransi 8 detik untuk iOS agar tidak mudah false positive.
 function handleIosBlurAction() {
     if (!isExamActive || window.isForceClosing) return;
 
     const audio = document.getElementById('alarmAudio');
-    if (audio) audio.play();
-    
+    if (audio) audio.play().catch(() => {});
+
     const lockScreen = document.getElementById('lockScreen');
+
     if (lockScreen) {
         lockScreen.classList.remove('hidden');
         lockScreen.classList.add('flex');
@@ -604,80 +773,144 @@ function handleIosBlurAction() {
 
     if (!iosViolationTimeout) {
         iosViolationTimeout = setTimeout(() => {
-            triggerViolation("PINDAH TAB / MINIMIZE (iOS)");
+            if (isExamActive && document.visibilityState === 'hidden') {
+                triggerViolation('Pindah Tab (2)');
+            }
+
             iosViolationTimeout = null;
         }, 8000);
     }
 }
 
+
+// Mencatat pelanggaran dan menjalankan auto-kick.
 async function triggerViolation(type) {
+    if (
+        !isExamActive ||
+        window.isForceClosing ||
+        violationProcessing
+    ) return;
+
     const now = Date.now();
+
     if (now - lastViolationTime < violationCooldown) return;
+
     lastViolationTime = now;
+    violationProcessing = true;
 
     const audio = document.getElementById('alarmAudio');
-    if(audio) audio.play();
+    if (audio) audio.play().catch(() => {});
 
     try {
-        await db.from('violations').insert([{
-            school_npsn: sessionData.npsn,
-            student_nisn: sessionData.nisn,
-            student_name: sessionData.student_name,
-            exam_id: sessionData.exam_id,
-            violation_type: type,
-            severity: 'WARNING'
-        }]);
-
-        const { data: sessionRow } = await db
-            .from('live_sessions')
-            .select('violation_count')
-            .eq('student_nisn', sessionData.nisn)
-            .eq('exam_id', sessionData.exam_id)
+        // Simpan pelanggaran terlebih dahulu.
+        const { data: insertedViolation, error: insertError } = await db
+            .from('exam_violations')
+            .insert({
+                school_npsn: sessionData.npsn,
+                student_nisn: sessionData.nisn,
+                student_name: sessionData.student_name,
+                student_class: sessionData.student_class || null,
+                student_room: sessionData.room_name || null,
+                exam_id: sessionData.exam_id,
+                subject: sessionData.subject,
+                violation_type: type,
+                action_taken: 'WARNING'
+            })
+            .select('id')
             .single();
 
-        let newCount = sessionRow ? (sessionRow.violation_count + 1) : 1;
+        if (insertError) throw insertError;
 
-        await db
-            .from('live_sessions')
-            .update({ violation_count: newCount })
+        // Hitung seluruh pelanggaran murid pada ujian ini.
+        const { count, error: countError } = await db
+            .from('exam_violations')
+            .select('id', {
+                count: 'exact',
+                head: true
+            })
             .eq('student_nisn', sessionData.nisn)
             .eq('exam_id', sessionData.exam_id);
 
-        let maxLimit = sessionData.max_violation;
-        if (maxLimit !== "UNLIMITED" && sessionData.auto_kick_enabled) {
-            if (newCount >= parseInt(maxLimit)) {
-                await db
-                    .from('live_sessions')
-                    .update({ session_status: 'KICKED' })
-                    .eq('student_nisn', sessionData.nisn);
+        if (countError) throw countError;
 
-                await db
-                    .from('students')
-                    .update({ account_status: 'INACTIVE' })
-                    .eq('nisn', sessionData.nisn);
+        const totalViolation = count || 0;
+        const maxLimit = sessionData.max_violation;
 
-                showSecurityModal({
-                    title: "Ujian Dihentikan",
-                    subtitle: "Batas pelanggaran telah tercapai.",
-                    message: "Akun ujian Anda dinonaktifkan sementara oleh sistem.",
-                    icon: "fa-ban"
-                });
-            }
+        const numericLimit = parseInt(maxLimit, 10);
+
+        const shouldBlock =
+            sessionData.auto_kick_enabled &&
+            maxLimit !== 'UNLIMITED' &&
+            Number.isFinite(numericLimit) &&
+            numericLimit > 0 &&
+            totalViolation >= numericLimit;
+
+        if (shouldBlock) {
+            // Ubah catatan pelanggaran terakhir menjadi catatan penghentian.
+            const { error: updateViolationError } = await db
+                .from('exam_violations')
+                .update({
+                    violation_type: 'Keluar Layar (3)',
+                    action_taken: 'BLOCKED'
+                })
+                .eq('id', insertedViolation.id);
+
+            if (updateViolationError) throw updateViolationError;
+
+            // Ubah status sesi.
+            const { error: updateSessionError } = await db
+                .from('exam_sessions')
+                .update({
+                    status: 'BLOCKED',
+                    last_seen: new Date().toISOString()
+                })
+                .eq('student_nisn', sessionData.nisn)
+                .eq('exam_id', sessionData.exam_id);
+
+            if (updateSessionError) throw updateSessionError;
+
+            showSecurityModal({
+                title: 'Ujian Dihentikan',
+                subtitle: 'Batas pelanggaran telah tercapai.',
+                message: 'Sesi ujian Anda dihentikan oleh sistem.',
+                icon: 'fa-ban'
+            });
+        } else {
+            showNotif(
+                `Pelanggaran tercatat (${totalViolation}).`,
+                'error'
+            );
         }
 
-    } catch (e) { console.log("Gagal log pelanggaran:", e); }
+    } catch (err) {
+        console.error('Gagal mencatat pelanggaran:', err);
+        showNotif(
+            'Pelanggaran gagal tersimpan. Periksa koneksi.',
+            'error'
+        );
+    } finally {
+        violationProcessing = false;
+    }
 }
 
+
+// Fungsi untuk kembali ke fullscreen.
 async function kembaliKeFullscreen() {
     const success = await enterFullscreen();
+
     if (success || isIOS) {
+        // Pemanggilan Wake Lock lama tetap dipertahankan.
         aktifkanWakeLock();
+
         const lockScreen = document.getElementById('lockScreen');
+
         if (lockScreen) {
             lockScreen.classList.add('hidden');
             lockScreen.classList.remove('flex');
         }
+
         stopAlarm();
+
         if (iosViolationTimeout) {
             clearTimeout(iosViolationTimeout);
             iosViolationTimeout = null;
@@ -775,102 +1008,165 @@ function goToTokenStep(e) {
 }
 
 async function konfirmasiKeluar(e) {
-    if (e) { 
-        e.preventDefault(); 
-        e.stopPropagation(); 
+    if (e) {
+        e.preventDefault();
+        e.stopPropagation();
     }
-    
-    const inputUser = document.getElementById('exitTokenInput')?.value.trim().toUpperCase() || "";
-    const tokenSistem = String(sessionData.exit_token || "").trim().toUpperCase();
-    
-    const btnExit = document.getElementById('btnFinalExit'); 
-    const originalText = 'KELUAR';
 
-    if (inputUser === "") {
+    const inputUser = document
+        .getElementById('exitTokenInput')
+        ?.value.trim().toUpperCase() || '';
+
+    const tokenSistem = String(sessionData.exit_token || '')
+        .trim().toUpperCase();
+
+    const btnExit = document.getElementById('btnFinalExit');
+
+    if (!inputUser) {
         const errorMsg = document.getElementById('exitErrorMsg');
         if (errorMsg) errorMsg.classList.remove('hidden');
+
         document.getElementById('exitTokenInput')?.focus();
-        return; 
+        return;
     }
 
-    if (inputUser === tokenSistem && tokenSistem !== "") {
-        if (btnExit) {
-            btnExit.disabled = true;
-            btnExit.innerHTML = '<i class="fas fa-circle-notch fa-spin mr-1"></i> KELUAR...';
-        }
-        try {
-            await db
-                .from('live_sessions')
-                .update({ session_status: 'DONE' })
-                .eq('student_nisn', sessionData.nisn);
-        } catch (err) { console.log("Gagal update status DONE, paksa reset."); }
-        setTimeout(() => { resetExamSession(); }, 300);
-    } else {
+    if (inputUser !== tokenSistem || !tokenSistem) {
         const errorMsg = document.getElementById('exitErrorMsg');
         if (errorMsg) errorMsg.classList.remove('hidden');
+
         const tokenInput = document.getElementById('exitTokenInput');
-        if (tokenInput) { tokenInput.value = ""; tokenInput.focus(); }
-        
-        if (btnExit) { 
-            btnExit.disabled = false; 
-            btnExit.innerText = originalText; 
+
+        if (tokenInput) {
+            tokenInput.value = '';
+            tokenInput.focus();
         }
+
+        return;
     }
+
+    if (btnExit) {
+        btnExit.disabled = true;
+        btnExit.innerHTML =
+            '<i class="fas fa-circle-notch fa-spin mr-1"></i> KELUAR...';
+    }
+
+    // Simpan status selesai sebelum membersihkan data sesi.
+    await resetExamSession('FINISHED');
 }
 
 /* =====================================================
-   RESET SESSION SETELAH KELUAR UJIAN (CLEAN FORM)
+   RESET SESSION SETELAH KELUAR UJIAN
    ===================================================== */
-function resetExamSession() {
+
+async function resetExamSession(finalStatus = null) {
+    const currentExamId = sessionData.exam_id;
+
+    // Perbarui status jika memang diminta.
+    // Tanpa parameter, status database tidak diubah.
+    if (
+        finalStatus &&
+        currentExamId &&
+        sessionData.nisn
+    ) {
+        try {
+            const { error } = await db
+                .from('exam_sessions')
+                .update({
+                    status: finalStatus,
+                    last_seen: new Date().toISOString()
+                })
+                .eq('student_nisn', sessionData.nisn)
+                .eq('exam_id', currentExamId);
+
+            if (error) throw error;
+
+        } catch (err) {
+            console.error('Gagal memperbarui status sesi:', err);
+            showNotif('Status sesi gagal diperbarui.', 'error');
+        }
+    }
+
     isExamActive = false;
     window.isForceClosing = false;
-    if (sessionData.heartbeatInterval) clearInterval(sessionData.heartbeatInterval);
-    if (timerInterval) clearInterval(timerInterval);
+    violationProcessing = false;
+
+    if (sessionData.heartbeatInterval) {
+        clearInterval(sessionData.heartbeatInterval);
+        sessionData.heartbeatInterval = null;
+    }
+
+    if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+    }
+
+    if (iosViolationTimeout) {
+        clearTimeout(iosViolationTimeout);
+        iosViolationTimeout = null;
+    }
+
     stopAlarm();
 
-    if (sessionData.wakeLock) { sessionData.wakeLock.release().catch(() => {}); }
-    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); }
+    // Bagian pelepasan Wake Lock dipertahankan.
+    if (sessionData.wakeLock) {
+        sessionData.wakeLock.release().catch(() => {});
+        sessionData.wakeLock = null;
+    }
+
+    if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+    }
 
     const iframe = document.getElementById('examIframe');
-    if (iframe) iframe.src = "about:blank";
-    
+    if (iframe) iframe.src = 'about:blank';
+
     const examWrapper = document.getElementById('examWrapper');
-    if (examWrapper) examWrapper.classList.replace('flex', 'hidden');
-    
+    if (examWrapper) {
+        examWrapper.classList.replace('flex', 'hidden');
+    }
+
     const studentSection = document.getElementById('studentSection');
     if (studentSection) studentSection.classList.add('hidden');
-    
+
     const mainLoginCard = document.getElementById('mainLoginCard');
     if (mainLoginCard) mainLoginCard.classList.remove('hidden');
-    
+
     const examTimer = document.getElementById('examTimer');
-    if (examTimer) examTimer.innerText = "00:00:00";
+    if (examTimer) examTimer.innerText = '00:00:00';
 
     const exitTokenInput = document.getElementById('exitTokenInput');
-    if (exitTokenInput) exitTokenInput.value = "";
+    if (exitTokenInput) exitTokenInput.value = '';
 
-    currentZoom = 100; 
-    correctToken = ""; 
-    examLink = ""; 
-    sessionData.exam_id = ""; 
-    sessionData.exit_token = "";
+    currentZoom = 100;
+    correctToken = '';
+    examLink = '';
+
+    sessionData.exam_id = '';
+    sessionData.subject = '';
+    sessionData.exit_token = '';
+
     tutupModalExit();
 
     const remember = document.getElementById('rememberId')?.checked;
 
-    if (!remember) { 
-        localStorage.removeItem('smartExam_id'); 
+    if (!remember) {
+        localStorage.removeItem('smartExam_id');
         localStorage.removeItem('smartExam_npsn');
         localStorage.removeItem('smartExam_schoolName');
 
         const studentIdElem = document.getElementById('studentId');
-        if (studentIdElem) studentIdElem.value = ""; 
+        if (studentIdElem) studentIdElem.value = '';
 
-        const schoolSearchInput = document.getElementById('schoolSearchInput');
-        if (schoolSearchInput) schoolSearchInput.value = "";
+        const schoolSearchInput =
+            document.getElementById('schoolSearchInput');
 
-        const selectedNpsnValue = document.getElementById('selectedNpsnValue');
-        if (selectedNpsnValue) selectedNpsnValue.value = "";
+        if (schoolSearchInput) schoolSearchInput.value = '';
+
+        const selectedNpsnValue =
+            document.getElementById('selectedNpsnValue');
+
+        if (selectedNpsnValue) selectedNpsnValue.value = '';
+
     } else {
         const nisnVal = document.getElementById('studentId')?.value;
         const npsnVal = document.getElementById('selectedNpsnValue')?.value;
@@ -881,7 +1177,6 @@ function resetExamSession() {
         if (schoolVal) localStorage.setItem('smartExam_schoolName', schoolVal);
     }
 }
-
 /* =====================================================
    FITUR TAB & SCHOOL AUTOCOMPLETE (MULTI-SCHOOL)
    ===================================================== */
