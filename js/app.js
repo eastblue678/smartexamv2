@@ -554,6 +554,17 @@ async function loadExamConfig() {
 
     return config;
 }
+
+function getSmartExamDeviceId() {
+    let deviceId = localStorage.getItem('smartExam_device_id');
+
+    if (!deviceId) {
+        deviceId = crypto.randomUUID();
+        localStorage.setItem('smartExam_device_id', deviceId);
+    }
+
+    return deviceId;
+}
 /* =====================================================
    HEARTBEAT & SESSION MANAGEMENT (SUPABASE UPSERT)
    ===================================================== */
