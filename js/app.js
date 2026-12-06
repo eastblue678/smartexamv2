@@ -300,7 +300,7 @@ async function fetchAndRenderActiveExams(student) {
                         '${encodeURIComponent(exam.subject || '')}',
                         '${encodeURIComponent(exam.entry_token || '')}',
                         '${encodeURIComponent(exam.exam_link || '')}',
-                        '${Number(exam.duration_minutes) || 0},
+                        ${Number(exam.duration_minutes) || 0},
                         '${encodeURIComponent(exam.exit_token || '')}'
                         )"
                         
