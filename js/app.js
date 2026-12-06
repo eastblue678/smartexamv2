@@ -116,7 +116,7 @@ async function handleLogin(e) {
     try {
         const { data: student, error: studentError } = await db
             .from('students')
-            .select('nisn, school_npsn, full_name, class_name, grade_level, account_status')
+            .select('nisn, school_npsn, full_name, class_name, grade_level, description, account_status')
             .eq('nisn', nisnInput)
             .eq('school_npsn', selectedNpsn)
             .maybeSingle();
@@ -170,6 +170,7 @@ async function handleLogin(e) {
 /* =====================================================
    MULTI-EXAM DASHBOARD RENDERER
    ===================================================== */
+
 async function fetchAndRenderActiveExams(student) {
     const container = document.getElementById('examContainer');
     if (!container) return;
@@ -178,7 +179,7 @@ async function fetchAndRenderActiveExams(student) {
 
     try {
         const { data: exams, error } = await db
-            .from('exams')
+            .from('exam_view')
             .select('*')
             .eq('school_npsn', student.school_npsn)
             .eq('exam_status', 'ACTIVE');
@@ -186,18 +187,32 @@ async function fetchAndRenderActiveExams(student) {
         if (error) throw error;
 
         const studentClass = (student.class_name || "").toUpperCase().trim();
-        const gradeLevel = (student.class_name || "").replace(/[^0-9]/g, '');
+
+        const gradeLevel = String(student.grade_level || student.class_name || "")
+            .match(/[0-9]+/)?.[0] || "";
+
+        const studentGroup = (student.description || "ISLAM")
+            .toUpperCase()
+            .trim();
 
         let validExams = [];
 
         if (exams && exams.length > 0) {
             exams.forEach(exam => {
-                const targets = (exam.target_class || "").toUpperCase().split(',').map(t => t.trim());
-                const isAll = targets.includes('ALL');
-                const isGradeMatch = targets.includes(gradeLevel);
-                const isClassMatch = targets.includes(studentClass);
+                const targets = (exam.target_class || "")
+                    .toUpperCase()
+                    .split(',')
+                    .map(t => t.trim())
+                    .filter(Boolean);
 
-                if (isAll || isGradeMatch || isClassMatch) {
+                const isAll = targets.includes('ALL');
+                const isGradeMatch = gradeLevel && targets.includes(gradeLevel);
+                const isClassMatch = studentClass && targets.includes(studentClass);
+
+                const groupTarget = `${studentGroup}${gradeLevel}`;
+                const isGroupMatch = gradeLevel && targets.includes(groupTarget);
+
+                if (isAll || isGradeMatch || isClassMatch || isGroupMatch) {
                     validExams.push(exam);
                 }
             });
@@ -214,9 +229,17 @@ async function fetchAndRenderActiveExams(student) {
         }
 
         let htmlContent = '<div class="space-y-3 text-left">';
+
         validExams.forEach((exam) => {
-            const startTimeStr = new Date(exam.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            const endTimeStr = new Date(exam.end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const startTimeStr = new Date(exam.start_time).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+
+            const endTimeStr = new Date(exam.end_time).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit'
+            });
 
             htmlContent += `
                 <div class="bg-white/60 backdrop-blur-md rounded-2xl p-3.5 border border-white/80 shadow-sm">
@@ -235,12 +258,13 @@ async function fetchAndRenderActiveExams(student) {
                     </div>
                 </div>`;
         });
-        htmlContent += '</div>';
 
+        htmlContent += '</div>';
         container.innerHTML = htmlContent;
 
     } catch (err) {
         console.error("Gagal memuat jadwal ujian:", err);
+
         container.innerHTML = `
             <div class="bg-white/40 backdrop-blur-md border border-white/60 rounded-2xl p-4 text-center">
                 <i class="fas fa-triangle-exclamation text-rose-500 text-xl mb-1.5"></i>
@@ -249,7 +273,6 @@ async function fetchAndRenderActiveExams(student) {
             </div>`;
     }
 }
-
 /* =====================================================
    EXAM RUNTIME CONTROLLER
    ===================================================== */
