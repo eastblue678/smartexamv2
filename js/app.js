@@ -797,126 +797,89 @@ function handleIosBlurAction() {
 
 
 // Mencatat pelanggaran dan menjalankan auto-kick.
+
 async function triggerViolation(type) {
-    if (
-        !isExamActive ||
-        window.isForceClosing ||
-        violationProcessing
-    ) return;
+    if (!isExamActive || window.isForceClosing) return;
 
     const now = Date.now();
-
     if (now - lastViolationTime < violationCooldown) return;
-
     lastViolationTime = now;
-    violationProcessing = true;
 
     const audio = document.getElementById('alarmAudio');
     if (audio) audio.play().catch(() => {});
 
+    const normalizedType = String(type || '').toUpperCase();
+
+    let violationName = 'Keluar Mode Ujian';
+    if (normalizedType.includes('PINDAH TAB') ||
+        normalizedType.includes('MINIMIZE')) {
+        violationName = 'Pindah Tab';
+    }
+
     try {
-        // Simpan pelanggaran terlebih dahulu.
-        const { data: insertedViolation, error: insertError } = await db
+        // Hitung pelanggaran sebelumnya untuk murid dan ujian ini.
+        const { count, error: countError } = await db
             .from('exam_violations')
-            .insert({
+            .select('id', { count: 'exact', head: true })
+            .eq('student_nisn', sessionData.nisn)
+            .eq('exam_id', String(sessionData.exam_id));
+
+        if (countError) throw countError;
+
+        const violationNumber = (count || 0) + 1;
+
+        const maxLimit = String(sessionData.max_violation).toUpperCase();
+        const isBlocked =
+            sessionData.auto_kick_enabled &&
+            maxLimit !== 'UNLIMITED' &&
+            Number(maxLimit) > 0 &&
+            violationNumber >= Number(maxLimit);
+
+        // Simpan pelanggaran dengan nomor urut.
+        const { error: insertError } = await db
+            .from('exam_violations')
+            .insert([{
                 school_npsn: sessionData.npsn,
                 student_nisn: sessionData.nisn,
                 student_name: sessionData.student_name,
                 student_class: sessionData.student_class || null,
                 student_room: sessionData.room_name || null,
-                exam_id: sessionData.exam_id,
-                subject: sessionData.subject,
-                violation_type: type,
-                action_taken: 'WARNING'
-            })
-            .select('id')
-            .single();
+                exam_id: String(sessionData.exam_id),
+                subject: sessionData.subject || '',
+                violation_type: `(${violationNumber}) ${violationName}`,
+                action_taken: isBlocked ? 'BLOCKED' : 'WARNING'
+            }]);
 
         if (insertError) throw insertError;
 
-        // Hitung seluruh pelanggaran murid pada ujian ini.
-        const { count, error: countError } = await db
-            .from('exam_violations')
-            .select('id', {
-                count: 'exact',
-                head: true
-            })
-            .eq('student_nisn', sessionData.nisn)
-            .eq('exam_id', sessionData.exam_id);
-
-        if (countError) throw countError;
-
-        const totalViolation = count || 0;
-        const maxLimit = sessionData.max_violation;
-
-        const numericLimit = parseInt(maxLimit, 10);
-
-        const shouldBlock =
-            sessionData.auto_kick_enabled &&
-            maxLimit !== 'UNLIMITED' &&
-            Number.isFinite(numericLimit) &&
-            numericLimit > 0 &&
-            totalViolation >= numericLimit;
-
-        if (shouldBlock) {
-            // Ubah catatan pelanggaran terakhir menjadi catatan penghentian.
-            const { error: updateViolationError } = await db
-                .from('exam_violations')
-                .update({
-                    violation_type: 'Keluar Layar (3)',
-                    action_taken: 'BLOCKED'
-                })
-                .eq('id', insertedViolation.id);
-
-            if (updateViolationError) throw updateViolationError;
-
-            // Ubah status sesi.
-            const { error: updateSessionError } = await db
+        if (isBlocked) {
+            const { error: blockError } = await db
                 .from('exam_sessions')
                 .update({
                     status: 'BLOCKED',
                     last_seen: new Date().toISOString()
                 })
                 .eq('student_nisn', sessionData.nisn)
-                .eq('exam_id', sessionData.exam_id);
+                .eq('exam_id', String(sessionData.exam_id));
 
-            if (updateSessionError) throw updateSessionError;
+            if (blockError) throw blockError;
 
-           // Nonaktifkan akun murid.
-               const { error: updateStudentError } = await db
-                  .from('students')
-                  .update({
-                     account_status: 'INACTIVE'
-                  })
-                  .eq('nisn', sessionData.nisn)
-                  .eq('school_npsn', sessionData.npsn);
-           
-           if (updateStudentError) throw updateStudentError;
-           showSecurityModal({
-              title: 'Ujian Dihentikan',
-              subtitle: 'Batas pelanggaran telah tercapai.',
-              message: 'Sesi ujian Anda dihentikan oleh sistem.',
-              icon: 'fa-ban'
+            showSecurityModal({
+                title: 'Ujian Dihentikan',
+                subtitle: 'Batas pelanggaran telah tercapai.',
+                message: 'Sesi ujian Anda diblokir oleh sistem.',
+                icon: 'fa-ban'
             });
-        
-        } else {
-           showNotif(
-              `Pelanggaran tercatat (${totalViolation}).`,
-              'error'
-           );
         }
 
     } catch (err) {
         console.error('Gagal mencatat pelanggaran:', err);
         showNotif(
-            'Pelanggaran gagal tersimpan. Periksa koneksi.',
+            'Pelanggaran terdeteksi, tetapi gagal disimpan. Periksa koneksi.',
             'error'
         );
-    } finally {
-        violationProcessing = false;
     }
 }
-
 
 // Fungsi untuk kembali ke fullscreen.
 async function kembaliKeFullscreen() {
