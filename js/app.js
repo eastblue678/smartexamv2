@@ -294,9 +294,18 @@ async function fetchAndRenderActiveExams(student) {
                             class="block w-full px-3 py-2 text-center text-xs tracking-[0.2em] text-purple-700 rounded-xl font-black uppercase bg-white/80 border border-white focus:bg-white focus:border-purple-500 outline-none transition-all">
 
                         <button
-                            onclick="selectAndStartExam(${JSON.stringify(String(exam.exam_id))}, '${encodeURIComponent(exam.subject)}', '${exam.entry_token}', '${exam.exam_link}', ${exam.duration_minutes}, '${exam.exit_token || ""}')"
-                            class="w-full py-2 bg-gradient-to-r from-violet-600 to-pink-500 hover:opacity-95 text-white font-bold rounded-xl text-xs shadow-md shadow-purple-500/20 transition-all">
-                            Mulai Ujian Ini
+                        type="button"
+                        onclick="selectAndStartExam(
+                        '${String(exam.exam_id)}',
+                        '${encodeURIComponent(exam.subject || '')}',
+                        '${encodeURIComponent(exam.entry_token || '')}',
+                        '${encodeURIComponent(exam.exam_link || '')}',
+                        '${Number(exam.duration_minutes) || 0},
+                        '${encodeURIComponent(exam.exit_token || '')}'
+                        )"
+                        
+                        class="w-full py-2 bg-gradient-to-r from-violet-600 to-pink-500 hover:opacity-95 text-white font-bold rounded-xl text-xs shadow-md shadow-purple-500/20 transition-all">
+                        Mulai Ujian Ini
                         </button>
                     </div>
                 </div>`;
@@ -332,9 +341,13 @@ async function selectAndStartExam(
     exitToken
 ) {
     const subject = decodeURIComponent(subjectEncoded);
-    const tokenInput = document
-        .getElementById(`tokenInput_${examId}`)
-        ?.value.toUpperCase().trim() || '';
+   token = decodeURIComponent(token);
+   link = decodeURIComponent(link);
+   exitToken = decodeURIComponent(exitToken || '');
+   
+   const tokenInput = document
+      .getElementById(`tokenInput_${examId}`)
+      ?.value.toUpperCase().trim() || '';
 
     if (tokenInput !== String(token).toUpperCase().trim()) {
         showNotif('Token ujian salah!', 'error');
