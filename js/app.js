@@ -882,17 +882,28 @@ async function triggerViolation(type) {
 
             if (updateSessionError) throw updateSessionError;
 
-            showSecurityModal({
-                title: 'Ujian Dihentikan',
-                subtitle: 'Batas pelanggaran telah tercapai.',
-                message: 'Sesi ujian Anda dihentikan oleh sistem.',
-                icon: 'fa-ban'
+           // Nonaktifkan akun murid.
+               const { error: updateStudentError } = await db
+                  .from('students')
+                  .update({
+                     account_status: 'INACTIVE'
+                  })
+                  .eq('nisn', sessionData.nisn)
+                  .eq('school_npsn', sessionData.npsn);
+           
+           if (updateStudentError) throw updateStudentError;
+           showSecurityModal({
+              title: 'Ujian Dihentikan',
+              subtitle: 'Batas pelanggaran telah tercapai.',
+              message: 'Sesi ujian Anda dihentikan oleh sistem.',
+              icon: 'fa-ban'
             });
+        
         } else {
-            showNotif(
-                `Pelanggaran tercatat (${totalViolation}).`,
-                'error'
-            );
+           showNotif(
+              `Pelanggaran tercatat (${totalViolation}).`,
+              'error'
+           );
         }
 
     } catch (err) {
