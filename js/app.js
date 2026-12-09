@@ -710,24 +710,48 @@ document.addEventListener("fullscreenchange", () => {
    SECURITY & VIOLATION LOGIC
    ===================================================== */
 
+/* =====================================================
+   1. INISIALISASI VARIABEL KEAMANAN
+   ===================================================== */
+
 let iosViolationTimeout = null;
+let iosHiddenAt = null;
 let violationProcessing = false;
 
 
-// Deteksi kehilangan fokus.
+/* =====================================================
+   2. FUNGSI BANTUAN: MEMBERSIHKAN STATUS SAAT KEMBALI
+   ===================================================== */
+
+function resetIosViolationState() {
+    if (iosViolationTimeout) {
+        clearTimeout(iosViolationTimeout);
+        iosViolationTimeout = null;
+    }
+
+    iosHiddenAt = null;
+    stopAlarm();
+}
+
+
+/* =====================================================
+   3. DETEKSI KEHILANGAN FOKUS (BLUR)
+   KHUSUS NON-iOS
+   ===================================================== */
+
 window.addEventListener('blur', () => {
     if (!isExamActive || window.isForceClosing) return;
 
-    if (isIOS) {
-        handleIosBlurAction();
-        return;
-    }
+    // Blur iOS diabaikan karena Safari sensitif
+    // terhadap interaksi keyboard dan dropdown.
+    if (isIOS) return;
 
     setTimeout(() => {
         if (
             isExamActive &&
             !window.isForceClosing &&
-            !document.hasFocus()
+            !document.hasFocus() &&
+            document.visibilityState === 'visible'
         ) {
             triggerViolation('Keluar dari Layar (1)');
         }
@@ -735,41 +759,114 @@ window.addEventListener('blur', () => {
 });
 
 
-// Ketika kembali ke halaman ujian.
-window.addEventListener('focus', () => {
-    if (!isExamActive) return;
+/* =====================================================
+   4. DETEKSI KEMBALI KE HALAMAN UJIAN
+   ===================================================== */
+
+function handleExamReturn() {
+    if (!isExamActive || window.isForceClosing) return;
+
+    // Pastikan halaman benar-benar sudah terlihat.
+    if (document.visibilityState !== 'visible') return;
+
+    if (isIOS && iosHiddenAt !== null) {
+        const hiddenDuration = Date.now() - iosHiddenAt;
+
+        resetIosViolationState();
+
+        // Pelanggaran hanya jika meninggalkan ujian
+        // selama minimal 8 detik.
+        if (hiddenDuration >= 8000) {
+            triggerViolation('Pindah Tab (iOS)');
+        }
+
+        return;
+    }
 
     stopAlarm();
+}
 
-    if (iosViolationTimeout) {
-        clearTimeout(iosViolationTimeout);
-        iosViolationTimeout = null;
-    }
-});
+window.addEventListener('focus', handleExamReturn);
+window.addEventListener('pageshow', handleExamReturn);
 
 
-// Deteksi perpindahan tab.
+/* =====================================================
+   5. DETEKSI PERPINDAHAN TAB / APLIKASI
+   ===================================================== */
+
 document.addEventListener('visibilitychange', () => {
     if (!isExamActive || window.isForceClosing) return;
 
     if (document.visibilityState === 'hidden') {
-        if (isIOS) {
-            handleIosBlurAction();
-        } else {
-            triggerViolation('Pindah Tab (2)');
-        }
-    } else {
-        stopAlarm();
 
-        if (iosViolationTimeout) {
-            clearTimeout(iosViolationTimeout);
-            iosViolationTimeout = null;
+        if (isIOS) {
+
+            // Catat waktu pertama kali halaman tersembunyi.
+            // Tidak langsung memberi alarm atau lock screen.
+            if (iosHiddenAt === null) {
+                iosHiddenAt = Date.now();
+            }
+
+            // Timer cadangan. Jika halaman masih hidden
+            // setelah 8 detik, catat pelanggaran.
+            if (!iosViolationTimeout) {
+                iosViolationTimeout = setTimeout(() => {
+
+                    if (
+                        isExamActive &&
+                        !window.isForceClosing &&
+                        document.visibilityState === 'hidden' &&
+                        iosHiddenAt !== null &&
+                        Date.now() - iosHiddenAt >= 8000
+                    ) {
+                        iosHiddenAt = null;
+                        iosViolationTimeout = null;
+
+                        triggerViolation('Pindah Tab (iOS)');
+                    }
+
+                }, 8000);
+            }
+
+        } else {
+
+            // Non-iOS tetap menggunakan deteksi langsung.
+            triggerViolation('Pindah Tab (2)');
+
         }
+
+    } else {
+
+        // Halaman kembali terlihat.
+        handleExamReturn();
+
     }
 });
 
 
-// Deteksi keluar fullscreen untuk perangkat non-iOS.
+/* =====================================================
+   6. DETEKSI PAGEHIDE KHUSUS iOS
+   ===================================================== */
+
+if (isIOS) {
+    window.addEventListener('pagehide', () => {
+        if (!isExamActive || window.isForceClosing) return;
+
+        if (iosHiddenAt === null) {
+            iosHiddenAt = Date.now();
+        }
+
+        // Jangan langsung menganggap pagehide sebagai pelanggaran.
+        // Pemeriksaan dilakukan saat halaman kembali aktif.
+    });
+}
+
+
+/* =====================================================
+   7. DETEKSI KELUAR FULLSCREEN
+   KHUSUS NON-iOS
+   ===================================================== */
+
 document.addEventListener('fullscreenchange', () => {
     if (isIOS) return;
 
@@ -793,53 +890,33 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 
-// Deteksi tambahan untuk iOS.
-if (isIOS) {
-    window.addEventListener('pagehide', () => {
-        handleIosBlurAction();
-    });
-}
-
-
-// Toleransi 8 detik untuk iOS agar tidak mudah false positive.
-function handleIosBlurAction() {
-    if (!isExamActive || window.isForceClosing) return;
-
-    const audio = document.getElementById('alarmAudio');
-    if (audio) audio.play().catch(() => {});
-
-    const lockScreen = document.getElementById('lockScreen');
-
-    if (lockScreen) {
-        lockScreen.classList.remove('hidden');
-        lockScreen.classList.add('flex');
-    }
-
-    if (!iosViolationTimeout) {
-        iosViolationTimeout = setTimeout(() => {
-            if (isExamActive && document.visibilityState === 'hidden') {
-                triggerViolation('Pindah Tab (2)');
-            }
-
-            iosViolationTimeout = null;
-        }, 8000);
-    }
-}
-
-
-// Mencatat pelanggaran dan menjalankan auto-kick.
+/* =====================================================
+   8. FUNGSI UTAMA PENCATATAN PELANGGARAN
+   ===================================================== */
 
 async function triggerViolation(type) {
     if (!isExamActive || window.isForceClosing || violationProcessing) return;
 
     const now = Date.now();
+
     if (now - lastViolationTime < violationCooldown) return;
 
     lastViolationTime = now;
     violationProcessing = true;
 
     const audio = document.getElementById('alarmAudio');
-    if (audio) audio.play().catch(() => {});
+
+    if (audio) {
+        audio.play().catch(() => {});
+    }
+
+    // Tampilkan lock screen ketika pelanggaran terkonfirmasi.
+    const lockScreen = document.getElementById('lockScreen');
+
+    if (lockScreen) {
+        lockScreen.classList.remove('hidden');
+        lockScreen.classList.add('flex');
+    }
 
     const normalized = String(type || '').toUpperCase();
 
@@ -850,6 +927,8 @@ async function triggerViolation(type) {
             : 'Keluar Mode Ujian';
 
     try {
+
+        // Ambil jumlah pelanggaran sebelumnya.
         const { count, error: countError } = await db
             .from('exam_violations')
             .select('id', { count: 'exact', head: true })
@@ -861,8 +940,10 @@ async function triggerViolation(type) {
 
         const number = (Number(count) || 0) + 1;
 
+        // Periksa batas maksimal pelanggaran.
         const limitText = String(sessionData.max_violation)
-            .trim().toUpperCase();
+            .trim()
+            .toUpperCase();
 
         const limit = Number(limitText);
 
@@ -873,6 +954,7 @@ async function triggerViolation(type) {
             limit > 0 &&
             number >= limit;
 
+        // Simpan catatan pelanggaran.
         const { error: insertError } = await db
             .from('exam_violations')
             .insert([{
@@ -896,7 +978,9 @@ async function triggerViolation(type) {
             blocked
         });
 
+        // Jika batas maksimal tercapai, blokir akun.
         if (blocked) {
+
             const { error: sessionError } = await db
                 .from('exam_sessions')
                 .update({
@@ -925,18 +1009,28 @@ async function triggerViolation(type) {
         }
 
     } catch (err) {
+
         console.error('Gagal mencatat pelanggaran:', err);
         showNotif('Gagal menyimpan data pelanggaran.', 'error');
+
     } finally {
+
         violationProcessing = false;
+
     }
 }
-// Fungsi untuk kembali ke fullscreen.
+
+
+/* =====================================================
+   9. FUNGSI KEMBALI KE FULLSCREEN / MELANJUTKAN UJIAN
+   ===================================================== */
+
 async function kembaliKeFullscreen() {
     const success = await enterFullscreen();
 
     if (success || isIOS) {
-        // Pemanggilan Wake Lock lama tetap dipertahankan.
+
+        // Pertahankan fungsi Wake Lock yang sudah ada.
         aktifkanWakeLock();
 
         const lockScreen = document.getElementById('lockScreen');
@@ -946,15 +1040,13 @@ async function kembaliKeFullscreen() {
             lockScreen.classList.remove('flex');
         }
 
-        stopAlarm();
-
-        if (iosViolationTimeout) {
-            clearTimeout(iosViolationTimeout);
-            iosViolationTimeout = null;
-        }
+        resetIosViolationState();
     }
 }
 
+/* =====================================================
+   SECURITY MODAL & SESSION TERMINATION
+   ===================================================== */
 function showSecurityModal({title = "Keamanan Sistem", subtitle = "Aktivitas tidak valid.", message = "Sesi ujian ditutup.", icon = "fa-shield-halved"}) {
     if (window.isForceClosing) return;
     window.isForceClosing = true;
