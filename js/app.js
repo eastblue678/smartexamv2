@@ -34,6 +34,16 @@ window.sessionData = {
 
 const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
 
+// Data ujian disimpan di memori, tidak ditanam ke atribut HTML.
+let activeExams = new Map();
+let isStartingExam = false;
+
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+}
+
 /* =====================================================
    INITIALIZATION & NETWORK STATE
    ===================================================== */
@@ -260,6 +270,8 @@ async function fetchAndRenderActiveExams(student) {
             return;
         }
 
+        activeExams = new Map(validExams.map(exam => [String(exam.exam_id), exam]));
+
         let htmlContent = '<div class="space-y-3 text-left">';
 
         validExams.forEach(exam => {
@@ -283,27 +295,21 @@ async function fetchAndRenderActiveExams(student) {
                     </div>
 
                     <h4 class="text-xs font-extrabold text-slate-800 mb-2">
-                        ${exam.subject} (${exam.duration_minutes} Menit)
+                        ${escapeHtml(exam.subject)} (${escapeHtml(exam.duration_minutes)} Menit)
                     </h4>
 
                     <div class="space-y-2">
                         <input
                             type="text"
-                            id="tokenInput_${exam.exam_id}"
+                            id="tokenInput_${escapeHtml(exam.exam_id)}"
                             placeholder="MASUKKAN TOKEN"
                             class="block w-full px-3 py-2 text-center text-xs tracking-[0.2em] text-purple-700 rounded-xl font-black uppercase bg-white/80 border border-white focus:bg-white focus:border-purple-500 outline-none transition-all">
 
                         <button
                         type="button"
-                        onclick="selectAndStartExam(
-                        '${String(exam.exam_id)}',
-                        '${encodeURIComponent(exam.subject || '')}',
-                        '${encodeURIComponent(exam.entry_token || '')}',
-                        '${encodeURIComponent(exam.exam_link || '')}',
-                        ${Number(exam.duration_minutes) || 0},
-                        '${encodeURIComponent(exam.exit_token || '')}'
-                        )"
-                        
+                        data-exam-id="${escapeHtml(exam.exam_id)}"
+                        onclick="selectAndStartExam(this.dataset.examId)"
+
                         class="w-full py-2 bg-gradient-to-r from-violet-600 to-pink-500 hover:opacity-95 text-white font-bold rounded-xl text-xs shadow-md shadow-purple-500/20 transition-all">
                         Mulai Ujian Ini
                         </button>
@@ -332,54 +338,66 @@ async function fetchAndRenderActiveExams(student) {
 /* =====================================================
    EXAM RUNTIME CONTROLLER
    ===================================================== */
-async function selectAndStartExam(
-    examId,
-    subjectEncoded,
-    token,
-    link,
-    durationMinutes,
-    exitToken
-) {
-    const subject = decodeURIComponent(subjectEncoded);
-   token = decodeURIComponent(token);
-   link = decodeURIComponent(link);
-   exitToken = decodeURIComponent(exitToken || '');
-   
-   const tokenInput = document
-      .getElementById(`tokenInput_${examId}`)
-      ?.value.toUpperCase().trim() || '';
+async function selectAndStartExam(examId) {
+    const exam = activeExams.get(String(examId));
+    if (!exam) return;
 
-    if (tokenInput !== String(token).toUpperCase().trim()) {
+    const tokenInput = document
+        .getElementById(`tokenInput_${examId}`)
+        ?.value.toUpperCase().trim() || '';
+
+    if (tokenInput !== String(exam.entry_token || '').toUpperCase().trim()) {
         showNotif('Token ujian salah!', 'error');
         return;
     }
 
-    if (isExamActive) {
+    if (isExamActive || isStartingExam) {
         showNotif('Sesi ujian sedang berjalan.', 'error');
         return;
     }
 
-    sessionData.exam_id = String(examId);
-    sessionData.subject = subject;
-    sessionData.exit_token = exitToken || '';
+    const endTime = Date.parse(exam.end_time);
 
-    document.getElementById('studentSection').dataset.duration =
-        durationMinutes;
-
-    examLink = link;
-
-    showNotif('Token valid! Menyiapkan sesi ujian...', 'success');
-
-    // Ambil konfigurasi sebelum sesi dimulai.
-    try {
-        await loadExamConfig();
-    } catch (err) {
-        console.error(err);
-        showNotif('Konfigurasi ujian gagal dimuat.', 'error');
+    if (endTime <= Date.now()) {
+        showNotif('Waktu ujian ini sudah berakhir.', 'error');
         return;
     }
 
-    setTimeout(async () => {
+    isStartingExam = true;
+
+    try {
+        // Diminta sebelum proses jaringan, selagi masih dianggap klik pengguna.
+        await enterFullscreen();
+
+        sessionData.exam_id = String(examId);
+        sessionData.subject = exam.subject || '';
+        sessionData.exit_token = exam.exit_token || '';
+        examLink = exam.exam_link || '';
+
+        showNotif('Token valid! Menyiapkan sesi ujian...', 'success');
+
+        // Ambil konfigurasi sebelum sesi dimulai.
+        try {
+            await loadExamConfig();
+        } catch (err) {
+            console.error(err);
+            showNotif('Konfigurasi ujian gagal dimuat.', 'error');
+            leaveFullscreen();
+            return;
+        }
+
+        // Soal baru ditampilkan setelah sesi berhasil dicatat.
+        const saved = await recordSessionToSupabase('ONLINE');
+
+        if (!saved) {
+            // Jika modal keamanan tampil, biarkan modal itu yang menutup sesi.
+            if (!window.isForceClosing) {
+                showNotif('Sesi gagal disimpan. Ujian tidak dapat dimulai.', 'error');
+            }
+            leaveFullscreen();
+            return;
+        }
+
         const wrapper = document.getElementById('examWrapper');
         const iframe = document.getElementById('examIframe');
 
@@ -387,39 +405,35 @@ async function selectAndStartExam(
         if (iframe) iframe.src = examLink;
 
         isExamActive = true;
-
-        // Wake Lock tetap menggunakan fungsi yang sudah ada.
-        await enterFullscreen();
         aktifkanWakeLock();
-
-        // Pencatatan sesi pertama dilakukan langsung.
-        const saved = await recordSessionToSupabase('ONLINE');
-
-        if (!saved) {
-            showNotif(
-                'Sesi gagal disimpan. Ujian tidak dapat dimulai.',
-                'error'
-            );
-            resetExamSession();
-            return;
-        }
 
         // Heartbeat berikutnya setiap 60 detik.
         if (sessionData.heartbeat_enabled) {
             startHeartbeat();
         }
 
-        startTimer(Number(durationMinutes) * 60);
+        startTimer(Number(exam.duration_minutes) * 60 || 0, endTime);
 
-    }, 1000);
+    } finally {
+        isStartingExam = false;
+    }
 }
 
-function startTimer(seconds) {
+// Sisa waktu dihitung dari jam, sehingga tetap benar walau tab sempat tidur,
+// dan tidak pernah melewati end_time ujian.
+function startTimer(seconds, endTime) {
     clearInterval(timerInterval);
-    let timeRemaining = seconds;
+    const startedAt = Date.now();
+    const startedPerf = performance.now();
+    let limitMs = seconds * 1000;
+    if (Number.isFinite(endTime)) limitMs = Math.min(limitMs, endTime - startedAt);
     const display = document.getElementById('examTimer');
 
-    timerInterval = setInterval(() => {
+    const tick = () => {
+        // Ambil yang terbesar agar memundurkan jam perangkat tidak menambah waktu.
+        const elapsed = Math.max(Date.now() - startedAt, performance.now() - startedPerf);
+        const timeRemaining = Math.max(0, Math.ceil((limitMs - elapsed) / 1000));
+
         let h = Math.floor(timeRemaining / 3600);
         let m = Math.floor((timeRemaining % 3600) / 60);
         let s = timeRemaining % 60;
@@ -434,7 +448,7 @@ function startTimer(seconds) {
             if (sessionData.minExitMinutes === 0 || remainingMinutes <= sessionData.minExitMinutes) {
                 closeBtn.disabled = false;
                 closeBtn.classList.remove('opacity-50', 'cursor-not-allowed');
-                closeBtn.classList.add('hover:bg-indigo-700', 'active:scale-95'); 
+                closeBtn.classList.add('hover:bg-indigo-700', 'active:scale-95');
             } else {
                 closeBtn.disabled = true;
                 closeBtn.classList.add('opacity-50', 'cursor-not-allowed');
@@ -442,11 +456,14 @@ function startTimer(seconds) {
             }
         }
 
-        if (timeRemaining-- <= 0) {
+        if (timeRemaining <= 0) {
             clearInterval(timerInterval);
             tampilkanModalWaktuHabis();
         }
-    }, 1000);
+    };
+
+    timerInterval = setInterval(tick, 1000);
+    tick();
 }
 
 function zoomExam(type) {
@@ -705,6 +722,12 @@ async function enterFullscreen() {
 document.addEventListener("fullscreenchange", () => {
     if (document.fullscreenElement) { aktifkanWakeLock(); }
 });
+
+function leaveFullscreen() {
+    if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+    }
+}
 
 /* =====================================================
    SECURITY & VIOLATION LOGIC
@@ -1385,7 +1408,7 @@ function filterSchools(keyword) {
             filtered.forEach(school => {
                 const item = document.createElement('div');
                 item.className = "px-4 py-2.5 text-xs text-slate-700 font-medium hover:bg-purple-50 hover:text-purple-700 cursor-pointer border-b border-slate-50 last:border-none transition-colors";
-                item.innerHTML = `${school.school_name} <span class="text-slate-400 font-normal">(${school.npsn})</span>`;
+                item.innerHTML = `${escapeHtml(school.school_name)} <span class="text-slate-400 font-normal">(${escapeHtml(school.npsn)})</span>`;
                 
                 item.onclick = () => {
                     document.getElementById('schoolSearchInput').value = `${school.school_name} (${school.npsn})`;
