@@ -8,6 +8,12 @@ const guruDb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_K
 
 const $ = id => document.getElementById(id);
 
+// Sekolah masuk dengan NPSN. Supabase Auth mewajibkan email, jadi dibuatkan
+// alamat dummy dari NPSN. Tidak ada email yang dikirim ke alamat ini.
+// Jangan diubah setelah ada akun terdaftar.
+const LOGIN_DOMAIN = 'smartexam.id';
+const loginEmail = npsn => `${npsn}@${LOGIN_DOMAIN}`;
+
 // plan = paket terendah yang membuka menu; feature = kode di tabel plans.
 const MENU = [
     { label: 'Overview', icon: 'fa-gauge' },
@@ -52,14 +58,13 @@ function showTab(register) {
 // Dipakai saat akun sudah dibuat tetapi data sekolahnya belum tersimpan.
 function setAccountFields(visible) {
     $('accountFields').classList.toggle('hidden', !visible);
-    $('regEmail').required = visible;
     $('regPassword').required = visible;
 }
 
 function friendlyError(error) {
     const text = String(error?.message || '');
-    if (/invalid login credentials/i.test(text)) return 'Email atau password salah.';
-    if (/already registered/i.test(text)) return 'Email sudah terdaftar. Silakan masuk.';
+    if (/invalid login credentials/i.test(text)) return 'NPSN atau password salah.';
+    if (/already registered/i.test(text)) return 'NPSN sudah punya akun. Silakan masuk.';
     if (/fetch/i.test(text)) return 'Tidak bisa terhubung. Periksa koneksi.';
     return text || 'Terjadi kesalahan.';
 }
@@ -161,7 +166,7 @@ async function handleLogin(event) {
     event.preventDefault();
     await withButton(event.target, async () => {
         const { error } = await guruDb.auth.signInWithPassword({
-            email: $('loginEmail').value.trim(),
+            email: loginEmail($('loginNpsn').value.trim()),
             password: $('loginPassword').value
         });
         if (error) throw error;
@@ -189,12 +194,12 @@ async function handleRegister(event) {
             if (existing) throw new Error('NPSN sudah terdaftar.');
 
             const { data, error } = await guruDb.auth.signUp({
-                email: $('regEmail').value.trim(),
+                email: loginEmail(school.p_npsn),
                 password: $('regPassword').value
             });
             if (error) throw error;
             if (!data.session) {
-                throw new Error('Cek email Anda untuk konfirmasi, lalu masuk.');
+                throw new Error('Pendaftaran belum bisa diproses. Hubungi pengelola.');
             }
         }
 
