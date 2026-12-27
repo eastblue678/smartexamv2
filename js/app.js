@@ -272,25 +272,37 @@ async function fetchAndRenderActiveExams(student) {
 
         activeExams = new Map(validExams.map(exam => [String(exam.exam_id), exam]));
 
+        // Status sesi siswa untuk label daftar. Jika gagal dibaca, daftar tetap
+        // tampil dan database tetap menolak sesi yang sudah ditutup.
+        const { data: sessions, error: sessionError } = await db
+            .from('exam_sessions')
+            .select('exam_id, status')
+            .eq('school_npsn', student.school_npsn)
+            .eq('student_nisn', student.nisn);
+
+        if (sessionError) console.error('Gagal membaca status sesi:', sessionError);
+
+        const statusByExam = new Map(
+            (sessions || []).map(row => [String(row.exam_id), row.status])
+        );
+
         let htmlContent = '<div class="space-y-3 text-left">';
 
         validExams.forEach(exam => {
-            const startTimeStr = new Date(exam.start_time)
-                .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-            const endTimeStr = new Date(exam.end_time)
-                .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const timeRange = formatExamTimeRange(exam.start_time, exam.end_time);
+            const status = statusByExam.get(String(exam.exam_id));
+            const view = getExamStatusView(status);
 
             htmlContent += `
                 <div class="bg-white/60 backdrop-blur-md rounded-2xl p-3.5 border border-white/80 shadow-sm">
                     <div class="flex items-center justify-between mb-2">
-                        <span class="inline-flex items-center gap-1.5 bg-emerald-500/10 text-emerald-700 px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest border border-emerald-500/20">
-                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                            Tersedia
+                        <span class="inline-flex items-center gap-1.5 ${view.badge} px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest border">
+                            <span class="w-1.5 h-1.5 rounded-full ${view.dot}"></span>
+                            ${view.label}
                         </span>
                         <span class="text-[10px] font-bold text-slate-500">
                             <i class="far fa-clock mr-1 text-purple-500"></i>
-                            ${startTimeStr} - ${endTimeStr}
+                            ${timeRange}
                         </span>
                     </div>
 
@@ -298,6 +310,7 @@ async function fetchAndRenderActiveExams(student) {
                         ${escapeHtml(exam.subject)} (${escapeHtml(exam.duration_minutes)} Menit)
                     </h4>
 
+                    ${view.button ? `
                     <div class="space-y-2">
                         <input
                             type="text"
@@ -311,9 +324,10 @@ async function fetchAndRenderActiveExams(student) {
                         onclick="selectAndStartExam(this.dataset.examId)"
 
                         class="w-full py-2 bg-gradient-to-r from-violet-600 to-pink-500 hover:opacity-95 text-white font-bold rounded-xl text-xs shadow-md shadow-purple-500/20 transition-all">
-                        Mulai Ujian Ini
+                        ${view.button}
                         </button>
-                    </div>
+                    </div>` : `
+                    <p class="text-[10px] font-semibold text-slate-500">${view.note}</p>`}
                 </div>`;
         });
 
@@ -335,6 +349,57 @@ async function fetchAndRenderActiveExams(student) {
             </div>`;
     }
 }
+function getExamStatusView(status) {
+    if (status === 'FINISHED') {
+        return {
+            label: 'Selesai',
+            badge: 'bg-slate-500/10 text-slate-600 border-slate-500/20',
+            dot: 'bg-slate-400',
+            button: '',
+            note: 'Anda sudah menyelesaikan ujian ini.'
+        };
+    }
+    if (status === 'BLOCKED') {
+        return {
+            label: 'Diblokir',
+            badge: 'bg-rose-500/10 text-rose-700 border-rose-500/20',
+            dot: 'bg-rose-500',
+            button: '',
+            note: 'Diblokir karena pelanggaran. Hubungi proktor.'
+        };
+    }
+    if (status === 'ONLINE' || status === 'AWAY') {
+        return {
+            label: 'Belum selesai',
+            badge: 'bg-amber-500/10 text-amber-700 border-amber-500/20',
+            dot: 'bg-amber-500',
+            button: 'Lanjutkan Ujian'
+        };
+    }
+    return {
+        label: 'Tersedia',
+        badge: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20',
+        dot: 'bg-emerald-500 animate-pulse',
+        button: 'Mulai Ujian Ini'
+    };
+}
+
+// Tanggal ikut ditampilkan jika ujian tidak mulai dan berakhir hari ini.
+function formatExamTimeRange(startValue, endValue) {
+    const start = new Date(startValue);
+    const end = new Date(endValue);
+    const today = new Date().toDateString();
+    const showDate = start.toDateString() !== today || end.toDateString() !== today;
+
+    const format = date => {
+        const time = date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        if (!showDate) return time;
+        return `${date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })} ${time}`;
+    };
+
+    return `${format(start)} - ${format(end)}`;
+}
+
 /* =====================================================
    EXAM RUNTIME CONTROLLER
    ===================================================== */
@@ -1238,8 +1303,41 @@ async function konfirmasiKeluar(e) {
             '<i class="fas fa-circle-notch fa-spin mr-1"></i> KELUAR...';
     }
 
-    // Simpan status selesai sebelum membersihkan data sesi.
-    await resetExamSession('FINISHED');
+    // Status selesai harus tersimpan sebelum data sesi dibersihkan.
+    const saved = await saveSessionStatus('FINISHED');
+
+    if (!saved) {
+        showNotif('Gagal menyimpan. Periksa koneksi, lalu tekan KELUAR lagi.', 'error');
+        if (btnExit) {
+            btnExit.disabled = false;
+            btnExit.innerHTML = 'KELUAR';
+        }
+        return;
+    }
+
+    await resetExamSession();
+}
+
+async function saveSessionStatus(status) {
+    try {
+        const { error } = await db
+            .from('exam_sessions')
+            .update({
+                status,
+                last_seen: new Date().toISOString()
+            })
+            .eq('student_nisn', sessionData.nisn)
+            .eq('exam_id', sessionData.exam_id);
+
+        // Sesi yang sudah ditutup di database tidak perlu disimpan ulang.
+        if (error && !String(error.message).includes('Sesi ujian sudah ditutup')) {
+            throw error;
+        }
+        return true;
+    } catch (err) {
+        console.error('Gagal memperbarui status sesi:', err);
+        return false;
+    }
 }
 
 /* =====================================================
@@ -1256,20 +1354,7 @@ async function resetExamSession(finalStatus = null) {
         currentExamId &&
         sessionData.nisn
     ) {
-        try {
-            const { error } = await db
-                .from('exam_sessions')
-                .update({
-                    status: finalStatus,
-                    last_seen: new Date().toISOString()
-                })
-                .eq('student_nisn', sessionData.nisn)
-                .eq('exam_id', currentExamId);
-
-            if (error) throw error;
-
-        } catch (err) {
-            console.error('Gagal memperbarui status sesi:', err);
+        if (!(await saveSessionStatus(finalStatus))) {
             showNotif('Status sesi gagal diperbarui.', 'error');
         }
     }
