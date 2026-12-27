@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Exam V2 - Dashboard Guru</title>
+    <link rel="icon" type="image/png" href="favicon.png?v=2">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        .field { display:block; width:100%; padding:.7rem 1rem; border:1px solid #e2e8f0; border-radius:.9rem; font-size:.8rem; outline:none; background:#fff; }
+        .field:focus { border-color:#a855f7; box-shadow:0 0 0 3px rgba(168,85,247,.12); }
+        .primary { width:100%; padding:.8rem; border-radius:.9rem; color:#fff; font-weight:700; font-size:.8rem; background:linear-gradient(90deg,#7c3aed,#ec4899); }
+        .primary:disabled { opacity:.6; }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-700">
+    <p id="message" role="alert" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md rounded-2xl px-5 py-3 text-sm font-bold text-white shadow-xl"></p>
+
+    <!-- Masuk / Daftar -->
+    <main id="viewAuth" class="hidden max-w-md mx-auto p-4 pt-10">
+        <div class="bg-white rounded-3xl shadow-xl p-7">
+            <h1 class="text-xl font-extrabold text-slate-800 text-center">Portal Guru &amp; Proktor</h1>
+            <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-2xl my-5 text-xs font-bold">
+                <button type="button" id="tabLogin" class="py-2 rounded-xl">Masuk</button>
+                <button type="button" id="tabRegister" class="py-2 rounded-xl">Daftar Sekolah</button>
+            </div>
+
+            <form id="formLogin" class="space-y-3">
+                <input id="loginEmail" type="email" class="field" placeholder="Email" autocomplete="email" required>
+                <input id="loginPassword" type="password" class="field" placeholder="Password" autocomplete="current-password" required>
+                <button class="primary">Masuk</button>
+            </form>
+
+            <form id="formRegister" class="hidden space-y-3">
+                <div id="accountFields" class="space-y-3">
+                    <input id="regEmail" type="email" class="field" placeholder="Email aktif" autocomplete="email" required>
+                    <input id="regPassword" type="password" class="field" placeholder="Password (minimal 8 karakter)" minlength="8" autocomplete="new-password" required>
+                </div>
+                <input id="regNpsn" class="field" placeholder="NPSN (8 angka)" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required>
+                <input id="regSchool" class="field" placeholder="Nama sekolah" minlength="3" maxlength="120" required>
+                <input id="regOperator" class="field" placeholder="Nama admin / proktor" minlength="3" maxlength="80" required>
+                <input id="regWhatsapp" class="field" placeholder="No. WhatsApp" inputmode="numeric" pattern="[0-9]{9,15}" required>
+                <button class="primary">Daftarkan Sekolah</button>
+            </form>
+
+            <a href="index.html" class="block text-center text-xs font-bold text-purple-600 mt-5">Ke halaman siswa</a>
+        </div>
+    </main>
+
+    <!-- Menunggu persetujuan -->
+    <main id="viewPending" class="hidden max-w-md mx-auto p-4 pt-16">
+        <div class="bg-white rounded-3xl shadow-xl p-8 text-center">
+            <i class="fas fa-hourglass-half text-3xl text-amber-500"></i>
+            <h1 class="text-lg font-extrabold text-slate-800 mt-4">Menunggu Persetujuan</h1>
+            <p class="text-sm mt-2"><b id="pendingSchool"></b> sudah terdaftar. Dashboard terbuka setelah pengelola mengaktifkan sekolah Anda.</p>
+            <button type="button" class="primary mt-6" id="btnRecheck">Periksa lagi</button>
+            <button type="button" class="logout mt-3 text-xs font-bold text-slate-500">Keluar</button>
+        </div>
+    </main>
+
+    <!-- Dashboard -->
+    <div id="viewDashboard" class="hidden md:flex min-h-screen">
+        <aside class="md:w-60 bg-white border-r border-slate-200 p-4">
+            <div class="font-black text-slate-800 mb-4">Smart Exam <span class="text-purple-600">V2</span></div>
+            <nav id="menu" class="flex md:flex-col gap-1 overflow-x-auto"></nav>
+            <button type="button" class="logout mt-4 text-xs font-bold text-rose-500"><i class="fas fa-right-from-bracket mr-2"></i>Keluar</button>
+        </aside>
+        <main class="flex-1 p-4 md:p-8">
+            <div class="flex flex-wrap items-center gap-3">
+                <h1 id="schoolName" class="text-2xl font-black text-slate-900"></h1>
+                <span id="planBadge" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest"></span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">NPSN <span id="schoolNpsn"></span> &bull; <span id="operatorName"></span></p>
+
+            <div class="grid sm:grid-cols-3 gap-4 mt-6">
+                <div class="bg-white rounded-2xl p-5 shadow-sm"><div class="text-xs font-bold text-slate-500">Siswa</div><div id="statStudents" class="text-2xl font-black text-slate-900 mt-1"></div></div>
+                <div class="bg-white rounded-2xl p-5 shadow-sm"><div class="text-xs font-bold text-slate-500">Jadwal tersimpan</div><div id="statExams" class="text-2xl font-black text-slate-900 mt-1"></div></div>
+                <div class="bg-white rounded-2xl p-5 shadow-sm"><div class="text-xs font-bold text-slate-500">Ujian per hari</div><div id="statPerDay" class="text-2xl font-black text-slate-900 mt-1"></div></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Banner tingkatkan paket -->
+    <div id="upgradeModal" class="hidden fixed inset-0 bg-slate-900/60 z-40 items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-7 max-w-sm w-full text-center">
+            <i class="fas fa-lock text-3xl text-purple-600"></i>
+            <h2 class="text-lg font-extrabold text-slate-800 mt-3">Tingkatkan Paket</h2>
+            <p class="text-sm mt-2"><b id="upgradeFeature"></b> tersedia mulai paket <b id="upgradePlan"></b>. Hubungi pengelola untuk meningkatkan paket.</p>
+            <button type="button" id="btnCloseUpgrade" class="primary mt-5">Mengerti</button>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/config.js"></script>
+    <script src="js/guru.js"></script>
+</body>
+</html>

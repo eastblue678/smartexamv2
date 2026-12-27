@@ -1458,28 +1458,8 @@ async function resetExamSession(finalStatus = null) {
     }
 }
 /* =====================================================
-   FITUR TAB & SCHOOL AUTOCOMPLETE (MULTI-SCHOOL)
+   SCHOOL AUTOCOMPLETE (MULTI-SCHOOL)
    ===================================================== */
-function switchLoginRole(role) {
-    const studentBtn = document.getElementById('tabStudentBtn');
-    const teacherBtn = document.getElementById('tabTeacherBtn');
-    const studentSec = document.getElementById('loginSection');
-    const teacherSec = document.getElementById('teacherLoginSection');
-    if (!studentBtn || !teacherBtn || !studentSec || !teacherSec) return;
-
-    if (role === 'student') {
-        studentBtn.className = "py-2.5 text-xs font-bold rounded-xl transition-all bg-white text-purple-600 shadow-sm";
-        teacherBtn.className = "py-2.5 text-xs font-bold rounded-xl transition-all text-slate-600 hover:text-slate-900";
-        studentSec.classList.remove('hidden');
-        teacherSec.classList.add('hidden');
-    } else {
-        teacherBtn.className = "py-2.5 text-xs font-bold rounded-xl transition-all bg-white text-purple-600 shadow-sm";
-        studentBtn.className = "py-2.5 text-xs font-bold rounded-xl transition-all text-slate-600 hover:text-slate-900";
-        teacherSec.classList.remove('hidden');
-        studentSec.classList.add('hidden');
-    }
-}
-
 window.allSchoolsData = [];
 
 async function loadSchoolOptions() {
@@ -1551,95 +1531,6 @@ document.addEventListener('click', (e) => {
     }
 });
 
-function toggleRegisterModal(show) {
-    const modal = document.getElementById('registerModal');
-    if (modal) {
-        if (show) modal.classList.remove('hidden');
-        else modal.classList.add('hidden');
-    }
-}
-
-async function handleModalRegistration(e) {
-    e.preventDefault();
-    const npsn = document.getElementById('mRegNpsn').value.trim();
-    const schoolName = document.getElementById('mRegSchoolName').value.trim();
-    const email = document.getElementById('mRegEmail').value.trim();
-    const whatsapp = document.getElementById('mRegWhatsapp').value.trim();
-    const password = document.getElementById('mRegPassword').value.trim();
-    const btn = document.getElementById('mSubmitBtn');
-
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Memeriksa data...';
-
-    try {
-        const { data: existingSchool, error: checkError } = await db
-            .from('schools')
-            .select('npsn, school_name')
-            .eq('npsn', npsn)
-            .maybeSingle();
-
-        if (checkError) throw checkError;
-
-        if (existingSchool) {
-            showNotif(`Gagal: NPSN ${npsn} sudah terdaftar atas nama sekolah "${existingSchool.school_name}"!`, 'error');
-            btn.disabled = false;
-            btn.innerHTML = 'Simpan & Daftarkan Sekolah';
-            return;
-        }
-
-        const { data: existingUser, error: checkUserError } = await db
-            .from('users')
-            .select('email')
-            .eq('email', email)
-            .maybeSingle();
-
-        if (checkUserError) throw checkUserError;
-
-        if (existingUser) {
-            showNotif(`Gagal: Email ${email} sudah digunakan oleh operator lain!`, 'error');
-            btn.disabled = false;
-            btn.innerHTML = 'Simpan & Daftarkan Sekolah';
-            return;
-        }
-
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Memproses pendaftaran...';
-
-        const { error: schoolError } = await db.from('schools').insert({
-            npsn: npsn,
-            school_name: schoolName,
-            email: email,
-            whatsapp_number: whatsapp,
-            is_active: true
-        });
-
-        if (schoolError) throw schoolError;
-
-        const { error: userError } = await db.from('users').insert({
-            school_npsn: npsn,
-            school_name: schoolName,
-            operator_name: 'Admin Proktor',
-            email: email,
-            role: 'admin',
-            password: password,
-            is_active: true
-        });
-
-        if (userError) throw userError;
-
-        showNotif('Sekolah & akun admin berhasil didaftarkan!', 'success');
-        toggleRegisterModal(false);
-        e.target.reset();
-
-        await loadSchoolOptions();
-
-    } catch (err) {
-        console.error(err);
-        showNotif('Gagal mendaftar: ' + (err.message || 'Kesalahan sistem'), 'error');
-    } finally {
-        btn.disabled = false;
-        btn.innerHTML = 'Simpan & Daftarkan Sekolah';
-    }
-}
 /* =====================================================
    KEMBALI KE HALAMAN LOGIN UTAMA (DARI DASHBOARD SISWA)
    ===================================================== */
