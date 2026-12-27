@@ -392,7 +392,11 @@ async function selectAndStartExam(examId) {
         if (!saved) {
             // Jika modal keamanan tampil, biarkan modal itu yang menutup sesi.
             if (!window.isForceClosing) {
-                showNotif('Sesi gagal disimpan. Ujian tidak dapat dimulai.', 'error');
+                // Pesan ini berasal dari trigger lock_closed_session di database.
+                const closed = sessionData.lastSessionError.includes('Sesi ujian sudah ditutup');
+                showNotif(closed
+                    ? 'Ujian ini sudah selesai atau diblokir. Hubungi proktor untuk mengulang.'
+                    : 'Sesi gagal disimpan. Periksa koneksi, lalu coba lagi.', 'error');
             }
             leaveFullscreen();
             return;
@@ -586,6 +590,8 @@ function getSmartExamDeviceId() {
    HEARTBEAT & SESSION MANAGEMENT (SUPABASE UPSERT)
    ===================================================== */
 async function recordSessionToSupabase(status = 'ONLINE') {
+    sessionData.lastSessionError = '';
+
     try {
         const deviceId = getSmartExamDeviceId();
 
@@ -647,6 +653,7 @@ async function recordSessionToSupabase(status = 'ONLINE') {
 
     } catch (err) {
         console.error('Gagal menyimpan/memeriksa sesi:', err);
+        sessionData.lastSessionError = String(err?.message || '');
         return false;
     }
 }
