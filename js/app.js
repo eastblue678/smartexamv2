@@ -392,11 +392,7 @@ async function selectAndStartExam(examId) {
         if (!saved) {
             // Jika modal keamanan tampil, biarkan modal itu yang menutup sesi.
             if (!window.isForceClosing) {
-                // Pesan ini berasal dari trigger lock_closed_session di database.
-                const closed = sessionData.lastSessionError.includes('Sesi ujian sudah ditutup');
-                showNotif(closed
-                    ? 'Ujian ini sudah selesai atau diblokir. Hubungi proktor untuk mengulang.'
-                    : 'Sesi gagal disimpan. Periksa koneksi, lalu coba lagi.', 'error');
+                showNotif(await getSessionFailureMessage(), 'error');
             }
             leaveFullscreen();
             return;
@@ -421,6 +417,39 @@ async function selectAndStartExam(examId) {
     } finally {
         isStartingExam = false;
     }
+}
+
+// Membedakan alasan sesi ditolak: sudah selesai, diblokir, atau gagal simpan.
+async function getSessionFailureMessage() {
+    const fallback = 'Sesi gagal disimpan. Periksa koneksi, lalu coba lagi.';
+
+    // Pesan ini berasal dari trigger lock_closed_session di database.
+    if (!String(sessionData.lastSessionError || '').includes('Sesi ujian sudah ditutup')) {
+        return fallback;
+    }
+
+    try {
+        const { data, error } = await db
+            .from('exam_sessions')
+            .select('status')
+            .eq('school_npsn', sessionData.npsn)
+            .eq('student_nisn', sessionData.nisn)
+            .eq('exam_id', String(sessionData.exam_id))
+            .maybeSingle();
+
+        if (error) throw error;
+
+        if (data?.status === 'FINISHED') {
+            return 'Anda sudah menyelesaikan ujian ini.';
+        }
+        if (data?.status === 'BLOCKED') {
+            return 'Anda diblokir dari ujian ini karena pelanggaran. Hubungi proktor.';
+        }
+    } catch (err) {
+        console.error('Gagal membaca status sesi:', err);
+    }
+
+    return 'Sesi ujian ini sudah ditutup. Hubungi proktor.';
 }
 
 // Sisa waktu dihitung dari jam, sehingga tetap benar walau tab sempat tidur,
