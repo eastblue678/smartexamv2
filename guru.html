@@ -32,6 +32,7 @@
                 <input id="loginNpsn" class="field" placeholder="NPSN (8 angka)" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="username" required>
                 <input id="loginPassword" type="password" class="field" placeholder="Password" autocomplete="current-password" required>
                 <button class="primary">Masuk</button>
+                <a id="waForgot" class="block text-center text-xs font-bold text-emerald-600" target="_blank" rel="noopener">Lupa password? Hubungi via WhatsApp</a>
             </form>
 
             <form id="formRegister" class="hidden space-y-3">
@@ -55,7 +56,8 @@
             <i class="fas fa-hourglass-half text-3xl text-amber-500"></i>
             <h1 class="text-lg font-extrabold text-slate-800 mt-4">Menunggu Persetujuan</h1>
             <p class="text-sm mt-2"><b id="pendingSchool"></b> sudah terdaftar. Dashboard terbuka setelah pengelola mengaktifkan sekolah Anda.</p>
-            <button type="button" class="primary mt-6" id="btnRecheck">Periksa lagi</button>
+            <a id="waConfirm" class="block w-full py-3 rounded-2xl bg-emerald-500 text-white font-bold text-xs text-center mt-6" target="_blank" rel="noopener"><i class="fab fa-whatsapp mr-2"></i>Konfirmasi via WhatsApp</a>
+            <button type="button" class="primary mt-3" id="btnRecheck">Periksa lagi</button>
             <button type="button" class="logout mt-3 text-xs font-bold text-slate-500">Keluar</button>
         </div>
     </main>
@@ -88,7 +90,8 @@
             <i class="fas fa-lock text-3xl text-purple-600"></i>
             <h2 class="text-lg font-extrabold text-slate-800 mt-3">Tingkatkan Paket</h2>
             <p class="text-sm mt-2"><b id="upgradeFeature"></b> tersedia mulai paket <b id="upgradePlan"></b>. Hubungi pengelola untuk meningkatkan paket.</p>
-            <button type="button" id="btnCloseUpgrade" class="primary mt-5">Mengerti</button>
+            <a id="waUpgrade" class="block w-full py-3 rounded-2xl bg-emerald-500 text-white font-bold text-xs text-center mt-5" target="_blank" rel="noopener"><i class="fab fa-whatsapp mr-2"></i>Tanya via WhatsApp</a>
+            <button type="button" id="btnCloseUpgrade" class="primary mt-3">Mengerti</button>
         </div>
     </div>
 

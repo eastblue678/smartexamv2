@@ -31,7 +31,26 @@ const PLAN_STYLE = {
     pro: 'bg-amber-100 text-amber-700'
 };
 
+// Nomor layanan untuk tautan wa.me (format internasional, tanpa +).
+const ADMIN_WHATSAPP = '628563160457';
+const waLink = lines =>
+    `https://wa.me/${ADMIN_WHATSAPP}?text=${encodeURIComponent(lines.join('\n'))}`;
+
+const schoolLines = account => [
+    `Sekolah: ${account.school_name}`,
+    `NPSN: ${account.npsn}`,
+    `Admin: ${account.operator_name}`
+];
+
+let currentAccount = null;
 let messageTimer = null;
+
+function updateForgotLink() {
+    $('waForgot').href = waLink([
+        'Halo Admin Smart Exam, saya lupa password dashboard guru.',
+        `NPSN: ${$('loginNpsn').value.trim()}`
+    ]);
+}
 
 function showMessage(text, isError = true) {
     const el = $('message');
@@ -94,7 +113,14 @@ async function route() {
         return;
     }
 
+    currentAccount = account;
+
     if (!account.is_active) {
+        $('waConfirm').href = waLink([
+            'Halo Admin Smart Exam, kami sudah mendaftar.',
+            ...schoolLines(account),
+            'Mohon diaktifkan.'
+        ]);
         $('pendingSchool').textContent = account.school_name;
         showView('viewPending');
         return;
@@ -146,6 +172,10 @@ function renderDashboard(account) {
 function openUpgrade(item) {
     $('upgradeFeature').textContent = item.label;
     $('upgradePlan').textContent = item.plan;
+    $('waUpgrade').href = waLink([
+        `Halo Admin Smart Exam, kami tertarik dengan paket ${item.plan} (${item.label}).`,
+        ...schoolLines(currentAccount)
+    ]);
     $('upgradeModal').classList.replace('hidden', 'flex');
 }
 
@@ -220,6 +250,8 @@ async function logout() {
     await route();
 }
 
+$('loginNpsn').addEventListener('input', updateForgotLink);
+updateForgotLink();
 $('formLogin').addEventListener('submit', handleLogin);
 $('formRegister').addEventListener('submit', handleRegister);
 $('tabLogin').addEventListener('click', () => showTab(false));
