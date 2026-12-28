@@ -188,7 +188,7 @@
                             <table class="w-full">
                                 <thead class="bg-slate-50"><tr>
                                     <th class="w-10"><input type="checkbox" id="checkAllExams"></th>
-                                    <th>Mata Pelajaran &amp; Kelas</th><th>Pelaksanaan</th><th>Durasi</th><th>Token</th><th>Status</th><th class="text-right">Aksi</th>
+                                    <th>Mata Pelajaran &amp; Kelas</th><th>Akses Token</th><th>Durasi</th><th>Token</th><th>Status</th><th class="text-right">Aksi</th>
                                 </tr></thead>
                                 <tbody id="examRows"></tbody>
                             </table>
@@ -269,8 +269,9 @@
                                 </div>
                                 <label class="flex items-start gap-3 text-sm"><input type="checkbox" id="setAutoKick" class="mt-1 accent-purple-600"><span><b>Blokir otomatis</b><br><span class="text-xs text-slate-500">Siswa dikeluarkan dan akunnya dinonaktifkan saat batas pelanggaran tercapai.</span></span></label>
                                 <div>
-                                    <label class="label" for="setMinExit">Minimal waktu sebelum boleh keluar (menit)</label>
+                                    <label class="label" for="setMinExit">Tombol selesai aktif saat sisa waktu (menit)</label>
                                     <input id="setMinExit" type="number" min="0" max="600" class="field">
+                                    <p class="text-[11px] text-slate-400 mt-1 ml-1">Isi 0 agar siswa bisa selesai kapan saja.</p>
                                 </div>
                                 <label class="flex items-start gap-3 text-sm"><input type="checkbox" id="setMultiDevice" class="mt-1 accent-purple-600"><span><b>Izinkan login di beberapa perangkat</b> <span id="multiDeviceLock" class="hidden pill bg-amber-100 text-amber-700"><i class="fas fa-lock"></i>Pro</span><br><span class="text-xs text-slate-500">Jika mati, akun siswa hanya bisa dipakai di satu perangkat sekaligus.</span></span></label>
                                 <button type="submit" id="btnSaveSettings" class="primary w-full"><i class="fas fa-floppy-disk"></i>Simpan Pengaturan</button>
@@ -332,9 +333,10 @@
             <div class="grid grid-cols-2 gap-3">
                 <div><label class="label" for="exDate">Tanggal</label><input id="exDate" type="date" class="field" required></div>
                 <div><label class="label" for="exDuration">Durasi (menit)</label><input id="exDuration" type="number" min="1" max="600" class="field" required placeholder="Contoh: 90"></div>
-                <div><label class="label" for="exStart">Mulai (WIB)</label><input id="exStart" type="time" class="field" required></div>
-                <div><label class="label" for="exEnd">Selesai (WIB)</label><input id="exEnd" type="time" class="field" required></div>
+                <div><label class="label" for="exStart">Token Dibuka (WIB)</label><input id="exStart" type="time" class="field" required></div>
+                <div><label class="label" for="exEnd">Token Ditutup (WIB)</label><input id="exEnd" type="time" class="field" required></div>
             </div>
+            <p class="text-[11px] text-slate-400 -mt-1 ml-1">Jam di atas hanya membatasi kapan siswa bisa memasukkan token. Setiap siswa mendapat durasi penuh sejak masuk.</p>
             <div class="grid grid-cols-2 gap-3">
                 <div><label class="label" for="exSubject">Mata Pelajaran</label><input id="exSubject" class="field" required maxlength="100" placeholder="Matematika"></div>
                 <div><label class="label" for="exTarget">Target Kelas</label><input id="exTarget" class="field" required maxlength="200" placeholder="9A, 9B" list="classOptions"></div>
@@ -376,6 +378,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/config.js"></script>
     <script src="js/guru-common.js"></script>
-    <script src="js/guru.js?v=2"></script>
+    <script src="js/guru.js?v=3"></script>
 </body>
 </html>
