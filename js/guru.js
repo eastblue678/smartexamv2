@@ -90,6 +90,9 @@ function renderDashboard(account) {
     $('planBadge').textContent = `Paket ${plan.name}`;
     $('planBadge').className =
         `px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${PLAN_STYLE[plan.code] || PLAN_STYLE.free}`;
+    $('planPeriod').textContent = account.plan_expires_at && plan.code !== 'free'
+        ? `Aktif sampai ${new Date(new Date(account.plan_expires_at) - 1).toLocaleDateString('id-ID', { dateStyle: 'long', timeZone: 'Asia/Jakarta' })}`
+        : '';
     $('statStudents').textContent = `${account.students} / ${plan.max_students}`;
     $('statExams').textContent = `${account.exams} / ${limit(plan.max_exams)}`;
     $('statPerDay').textContent = limit(plan.max_exams_per_day);
