@@ -160,6 +160,59 @@ function askPlan(school) {
     });
 }
 
+// Tanpa huruf/angka yang mirip (0 O 1 l I).
+function randomPassword() {
+    const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    return Array.from(crypto.getRandomValues(new Uint32Array(10)), n => chars[n % chars.length]).join('');
+}
+
+// Membuat akun login tanpa mengganti sesi pengelola.
+async function createLogin(npsn, password) {
+    const temp = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false, storageKey: 'smartexam-buat-akun' }
+    });
+    const { error } = await temp.auth.signUp({ email: `${npsn}@smartexam.id`, password });
+    return error;
+}
+
+function askPassword(school) {
+    const input = node('input', 'field');
+    input.value = randomPassword();
+    input.minLength = 8;
+    input.maxLength = 72;
+    input.required = true;
+    input.autocomplete = 'off';
+    openModal({
+        title: 'Atur password',
+        school,
+        body: [
+            node('p', '', 'Password lama tidak bisa dilihat. Yang baru menggantikannya, dan guru masuk dengan NPSN serta password ini.'),
+            field('Password baru', input),
+            node('p', 'rounded-2xl bg-amber-50 text-amber-700 font-bold p-3', 'Salin dulu. Setelah disimpan, password tidak bisa ditampilkan lagi.')
+        ],
+        ok: 'Simpan',
+        onSubmit: () => savePassword(school, input.value)
+    });
+}
+
+async function savePassword(school, password) {
+    $('modalOk').disabled = true;
+    const args = { p_npsn: school.npsn, p_password: password };
+    let { data, error } = await ownerDb.rpc('owner_set_password', args);
+    if (!error && data === 'no_login') {
+        error = await createLogin(school.npsn, password);
+        if (!error) ({ data, error } = await ownerDb.rpc('owner_set_password', args));
+    }
+    if (error || data !== 'ok') {
+        $('modalOk').disabled = false;
+        toast('Gagal disimpan', error ? error.message : 'Akun login belum terbentuk.', true);
+        return;
+    }
+    closeModal();
+    await load();
+    toast('Tersimpan di database', `Password ${school.school_name} sudah diganti.`);
+}
+
 const RESETS = {
     blocked: {
         title: 'Buka blokir', confirm: false,
@@ -264,6 +317,7 @@ function card(school, lastChange) {
     main.append(
         button(school.is_active ? 'Nonaktifkan' : 'Aktifkan', 'fa-power-off', school.is_active ? 'btn-danger' : 'btn-main', () => askActive(school)),
         button('Atur paket', 'fa-gem', 'btn-main', () => askPlan(school)),
+        button('Atur password', 'fa-key', 'btn-soft', () => askPassword(school), !/^\d{8}$/.test(school.npsn)),
         externalLink('Cek NPSN', `https://referensi.data.kemendikdasmen.go.id/satpen/cari?q=${encodeURIComponent(school.npsn)}`)
     );
     const digits = String(school.whatsapp || '').replace(/\D/g, '').replace(/^0/, '62');
