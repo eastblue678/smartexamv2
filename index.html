@@ -186,16 +186,8 @@
         </div>
        
         <!-- ================= SECTION LOGIN GURU / ADMIN ================= -->
-        <div id="teacherLoginSection" class="hidden space-y-4">
-            <div class="bg-white/50 border border-white/60 rounded-2xl p-4 text-center backdrop-blur-sm">
-                <div class="w-10 h-10 bg-purple-100 text-purple-600 rounded-xl flex items-center justify-center mx-auto mb-2 text-sm shadow-sm">
-                    <i class="fas fa-tools"></i>
-                </div>
-                <h3 class="text-xs font-bold text-slate-800 mb-1">Portal Guru & Proktor</h3>
-                <p class="text-[11px] text-slate-500 leading-relaxed">Kelola jadwal ujian dan pantau aktivitas siswa secara langsung.</p>
-            </div>
-
-            <form onsubmit="handleTeacherLogin(event)" class="space-y-3">
+        <div id="teacherLoginSection" class="hidden">
+            <form onsubmit="handleTeacherLogin(event)" class="space-y-4">
                 <div>
                     <label class="block text-[10px] font-extrabold text-slate-500 uppercase tracking-widest mb-1.5 ml-1">NPSN</label>
                     <div class="relative">
@@ -222,18 +214,15 @@
                     </div>
                 </div>
 
+                <div class="flex items-center justify-between text-[11px] px-1 pt-1">
+                    <button type="button" onclick="toggleRegisterModal(true)" class="text-purple-600 font-bold hover:underline">Daftarkan sekolah baru</button>
+                    <a id="waForgot" class="text-emerald-600 font-bold hover:underline" target="_blank" rel="noopener">Lupa password?</a>
+                </div>
+
                 <button type="submit" id="teacherSubmitBtn" class="w-full py-3.5 bg-gradient-to-r from-violet-600 via-purple-600 to-pink-500 hover:opacity-95 text-white font-bold rounded-2xl text-xs tracking-wide shadow-lg shadow-purple-500/25 transition-all active:scale-[0.98]">
                     <i class="fas fa-right-to-bracket mr-2"></i> Masuk Dashboard Guru
                 </button>
             </form>
-
-            <a id="waForgot" class="block text-center text-[11px] font-bold text-emerald-600" target="_blank" rel="noopener">
-                <i class="fab fa-whatsapp mr-1"></i> Lupa password? Hubungi via WhatsApp
-            </a>
-
-            <button onclick="toggleRegisterModal(true)" class="w-full py-3 bg-white/70 hover:bg-white text-purple-600 border border-purple-200 font-bold rounded-2xl text-xs tracking-wide transition-all shadow-sm">
-                <i class="fas fa-school-circle-check mr-2"></i> Daftarkan Sekolah Baru (Free Plan)
-            </button>
         </div>
 
         <!-- Footer Keamanan Info -->
