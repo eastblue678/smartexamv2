@@ -199,13 +199,53 @@ async function fetchAndRenderActiveExams(student) {
         </div>`;
 
     try {
-        const { data: exams, error } = await db
+        // Jadwal ACTIVE = token masih bisa dipakai untuk mulai.
+        const { data: openExams, error } = await db
             .from('exam_view')
             .select('*')
             .eq('school_npsn', student.school_npsn)
             .eq('exam_status', 'ACTIVE');
 
         if (error) throw error;
+
+        // Status sesi siswa untuk label daftar. Jika gagal dibaca, daftar tetap
+        // tampil dan database tetap menolak sesi yang sudah ditutup.
+        const { data: sessions, error: sessionError } = await db
+            .from('exam_sessions')
+            .select('exam_id, status, created_at')
+            .eq('school_npsn', student.school_npsn)
+            .eq('student_nisn', student.nisn);
+
+        if (sessionError) console.error('Gagal membaca status sesi:', sessionError);
+
+        const sessionByExam = new Map(
+            (sessions || []).map(row => [String(row.exam_id), row])
+        );
+        const now = await getServerNow();
+
+        // Siswa yang sudah mulai tetap bisa melanjutkan setelah akses token ditutup,
+        // selama durasinya masih tersisa.
+        const openIds = new Set((openExams || []).map(exam => String(exam.exam_id)));
+        const resumeIds = (sessions || [])
+            .filter(row => isOpenSession(row) && !openIds.has(String(row.exam_id)))
+            .map(row => row.exam_id);
+        let resumeExams = [];
+
+        if (resumeIds.length) {
+            const { data, error: resumeError } = await db
+                .from('exam_view')
+                .select('*')
+                .eq('school_npsn', student.school_npsn)
+                .in('exam_id', resumeIds);
+
+            if (resumeError) console.error('Gagal memuat ujian yang belum selesai:', resumeError);
+
+            resumeExams = (data || []).filter(exam =>
+                getRemainingSeconds(exam, sessionByExam.get(String(exam.exam_id)), now) > 0
+            );
+        }
+
+        const exams = [...(openExams || []), ...resumeExams];
 
         const studentClass = String(student.class_name || '')
             .toUpperCase().trim();
@@ -272,26 +312,13 @@ async function fetchAndRenderActiveExams(student) {
 
         activeExams = new Map(validExams.map(exam => [String(exam.exam_id), exam]));
 
-        // Status sesi siswa untuk label daftar. Jika gagal dibaca, daftar tetap
-        // tampil dan database tetap menolak sesi yang sudah ditutup.
-        const { data: sessions, error: sessionError } = await db
-            .from('exam_sessions')
-            .select('exam_id, status')
-            .eq('school_npsn', student.school_npsn)
-            .eq('student_nisn', student.nisn);
-
-        if (sessionError) console.error('Gagal membaca status sesi:', sessionError);
-
-        const statusByExam = new Map(
-            (sessions || []).map(row => [String(row.exam_id), row.status])
-        );
-
         let htmlContent = '<div class="space-y-3 text-left">';
 
         validExams.forEach(exam => {
             const timeRange = formatExamTimeRange(exam.start_time, exam.end_time);
-            const status = statusByExam.get(String(exam.exam_id));
-            const view = getExamStatusView(status);
+            const session = sessionByExam.get(String(exam.exam_id));
+            const remaining = getRemainingSeconds(exam, session, now);
+            const view = getExamStatusView(session?.status, remaining);
 
             htmlContent += `
                 <div class="bg-white/60 backdrop-blur-md rounded-2xl p-3.5 border border-white/80 shadow-sm">
@@ -302,12 +329,13 @@ async function fetchAndRenderActiveExams(student) {
                         </span>
                         <span class="text-[10px] font-bold text-slate-500">
                             <i class="far fa-clock mr-1 text-purple-500"></i>
-                            ${timeRange}
+                            Token ${timeRange}
                         </span>
                     </div>
 
                     <h4 class="text-xs font-extrabold text-slate-800 mb-2">
                         ${escapeHtml(exam.subject)} (${escapeHtml(exam.duration_minutes)} Menit)
+                        ${isOpenSession(session) && remaining > 0 ? `<span class="block text-[10px] font-bold text-amber-700 mt-0.5">Sisa waktu sekitar ${Math.ceil(remaining / 60)} menit</span>` : ''}
                     </h4>
 
                     ${view.button ? `
@@ -349,7 +377,38 @@ async function fetchAndRenderActiveExams(student) {
             </div>`;
     }
 }
-function getExamStatusView(status) {
+// Sesi yang sudah dimulai dan belum selesai atau diblokir.
+function isOpenSession(session) {
+    return session?.status === 'ONLINE' || session?.status === 'AWAY';
+}
+
+// Jam server dari header Date, supaya sisa waktu tidak bergantung jam perangkat.
+async function getServerNow() {
+    try {
+        const response = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/plans?select=code&limit=1`, {
+            headers: { apikey: CONFIG.SUPABASE_ANON_KEY },
+            cache: 'no-store'
+        });
+        const serverTime = Date.parse(response.headers.get('Date'));
+        if (Number.isFinite(serverTime)) return serverTime;
+    } catch (err) {
+        console.error('Gagal membaca jam server:', err);
+    }
+    return Date.now();
+}
+
+// Setiap siswa mendapat durasi penuh sejak pertama masuk (created_at sesi).
+// Masuk lagi melanjutkan sisa waktunya, bukan mengulang dari awal.
+function getRemainingSeconds(exam, session, now) {
+    const duration = Number(exam.duration_minutes) * 60 || 0;
+    const startedAt = Date.parse(session?.created_at);
+
+    if (!isOpenSession(session) || !Number.isFinite(startedAt)) return duration;
+
+    return Math.min(duration, Math.floor(duration - (now - startedAt) / 1000));
+}
+
+function getExamStatusView(status, remaining) {
     if (status === 'FINISHED') {
         return {
             label: 'Selesai',
@@ -368,7 +427,16 @@ function getExamStatusView(status) {
             note: 'Diblokir karena pelanggaran. Hubungi proktor.'
         };
     }
-    if (status === 'ONLINE' || status === 'AWAY') {
+    if (isOpenSession({ status }) && remaining <= 0) {
+        return {
+            label: 'Waktu habis',
+            badge: 'bg-slate-500/10 text-slate-600 border-slate-500/20',
+            dot: 'bg-slate-400',
+            button: '',
+            note: 'Waktu ujian Anda sudah habis. Hubungi proktor.'
+        };
+    }
+    if (isOpenSession({ status })) {
         return {
             label: 'Belum selesai',
             badge: 'bg-amber-500/10 text-amber-700 border-amber-500/20',
@@ -421,13 +489,6 @@ async function selectAndStartExam(examId) {
         return;
     }
 
-    const endTime = Date.parse(exam.end_time);
-
-    if (endTime <= Date.now()) {
-        showNotif('Waktu ujian ini sudah berakhir.', 'error');
-        return;
-    }
-
     isStartingExam = true;
 
     try {
@@ -447,6 +508,39 @@ async function selectAndStartExam(examId) {
         } catch (err) {
             console.error(err);
             showNotif('Konfigurasi ujian gagal dimuat.', 'error');
+            leaveFullscreen();
+            return;
+        }
+
+        // Jadwal hanya membatasi kapan token bisa dipakai untuk mulai.
+        // Siswa yang sudah mulai melanjutkan sisa durasinya.
+        const { data: session, error: sessionError } = await db
+            .from('exam_sessions')
+            .select('status, created_at')
+            .eq('school_npsn', sessionData.npsn)
+            .eq('student_nisn', sessionData.nisn)
+            .eq('exam_id', String(examId))
+            .maybeSingle();
+
+        if (sessionError) {
+            console.error(sessionError);
+            showNotif('Sesi gagal diperiksa. Periksa koneksi, lalu coba lagi.', 'error');
+            leaveFullscreen();
+            return;
+        }
+
+        const now = await getServerNow();
+
+        if (!session && Date.parse(exam.end_time) <= now) {
+            showNotif('Waktu akses token ujian ini sudah ditutup.', 'error');
+            leaveFullscreen();
+            return;
+        }
+
+        const remaining = getRemainingSeconds(exam, session, now);
+
+        if (isOpenSession(session) && remaining <= 0) {
+            showNotif('Waktu ujian Anda sudah habis. Hubungi proktor.', 'error');
             leaveFullscreen();
             return;
         }
@@ -477,7 +571,7 @@ async function selectAndStartExam(examId) {
             startHeartbeat();
         }
 
-        startTimer(Number(exam.duration_minutes) * 60 || 0, endTime);
+        startTimer(remaining);
 
     } finally {
         isStartingExam = false;
@@ -517,14 +611,12 @@ async function getSessionFailureMessage() {
     return 'Sesi ujian ini sudah ditutup. Hubungi proktor.';
 }
 
-// Sisa waktu dihitung dari jam, sehingga tetap benar walau tab sempat tidur,
-// dan tidak pernah melewati end_time ujian.
-function startTimer(seconds, endTime) {
+// Sisa waktu dihitung dari jam, sehingga tetap benar walau tab sempat tidur.
+function startTimer(seconds) {
     clearInterval(timerInterval);
     const startedAt = Date.now();
     const startedPerf = performance.now();
-    let limitMs = seconds * 1000;
-    if (Number.isFinite(endTime)) limitMs = Math.min(limitMs, endTime - startedAt);
+    const limitMs = seconds * 1000;
     const display = document.getElementById('examTimer');
 
     const tick = () => {
