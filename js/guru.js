@@ -68,7 +68,8 @@ async function route() {
         $('waConfirm').href = waLink([
             'Halo Admin Smart Exam, kami sudah mendaftar.',
             ...schoolLines(account),
-            `Cek NPSN: https://referensi.data.kemendikdasmen.go.id/pendidikan/npsn/${account.npsn}`,
+            `Cek NPSN: https://referensi.data.kemendikdasmen.go.id/satpen/cari?q=${account.npsn}`,
+            `Aktifkan: ${new URL('pengelola.html', window.location.href).href.split('#')[0]}`,
             'Mohon diaktifkan.'
         ]);
         $('pendingSchool').textContent = account.school_name;

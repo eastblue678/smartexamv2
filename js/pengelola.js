@@ -69,7 +69,7 @@ function card(school) {
 
     const links = node('p', 'text-xs mt-2 flex gap-4');
     links.append(externalLink('Cek NPSN',
-        `https://referensi.data.kemendikdasmen.go.id/pendidikan/npsn/${encodeURIComponent(school.npsn)}`));
+        `https://referensi.data.kemendikdasmen.go.id/satpen/cari?q=${encodeURIComponent(school.npsn)}`));
     const digits = String(school.whatsapp || '').replace(/\D/g, '').replace(/^0/, '62');
     if (digits) links.append(externalLink('WhatsApp', `https://wa.me/${digits}`));
 
