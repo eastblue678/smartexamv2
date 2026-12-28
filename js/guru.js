@@ -262,7 +262,8 @@ function examStatus(exam) {
     const now = Date.now();
     if (now < Date.parse(exam.start_time)) return ['Akan Datang', 'bg-sky-50 text-sky-700'];
     if (now <= Date.parse(exam.end_time)) return ['Berlangsung', 'bg-emerald-50 text-emerald-700'];
-    return ['Selesai', 'bg-slate-100 text-slate-500'];
+    // Token tidak bisa dipakai lagi, tetapi siswa yang sudah masuk bisa masih mengerjakan.
+    return ['Token Ditutup', 'bg-slate-100 text-slate-500'];
 }
 
 function usageBar(label, used, max, icon) {
