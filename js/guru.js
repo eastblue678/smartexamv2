@@ -1,18 +1,6 @@
 /* SMART EXAM V2 - DASHBOARD GURU (TAHAP 1) */
 
-// Kunci penyimpanan terpisah, supaya login guru tidak mengubah
-// permintaan halaman siswa (anon) menjadi 'authenticated' di browser yang sama.
-const guruDb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
-    auth: { storageKey: 'smartexam-guru' }
-});
-
 const $ = id => document.getElementById(id);
-
-// Sekolah masuk dengan NPSN. Supabase Auth mewajibkan email, jadi dibuatkan
-// alamat dummy dari NPSN. Tidak ada email yang dikirim ke alamat ini.
-// Jangan diubah setelah ada akun terdaftar.
-const LOGIN_DOMAIN = 'smartexam.id';
-const loginEmail = npsn => `${npsn}@${LOGIN_DOMAIN}`;
 
 // plan = paket terendah yang membuka menu; feature = kode di tabel plans.
 const MENU = [
@@ -31,11 +19,6 @@ const PLAN_STYLE = {
     pro: 'bg-amber-100 text-amber-700'
 };
 
-// Nomor layanan untuk tautan wa.me (format internasional, tanpa +).
-const ADMIN_WHATSAPP = '628563160457';
-const waLink = lines =>
-    `https://wa.me/${ADMIN_WHATSAPP}?text=${encodeURIComponent(lines.join('\n'))}`;
-
 const schoolLines = account => [
     `Sekolah: ${account.school_name}`,
     `NPSN: ${account.npsn}`,
@@ -44,13 +27,6 @@ const schoolLines = account => [
 
 let currentAccount = null;
 let messageTimer = null;
-
-function updateForgotLink() {
-    $('waForgot').href = waLink([
-        'Halo Admin Smart Exam, saya lupa password dashboard guru.',
-        `NPSN: ${$('loginNpsn').value.trim()}`
-    ]);
-}
 
 function showMessage(text, isError = true) {
     const el = $('message');
@@ -62,56 +38,29 @@ function showMessage(text, isError = true) {
 }
 
 function showView(name) {
-    ['viewAuth', 'viewPending', 'viewDashboard'].forEach(id => {
+    ['viewPending', 'viewDashboard'].forEach(id => {
         $(id).classList.toggle('hidden', id !== name);
     });
 }
 
-function showTab(register) {
-    $('formLogin').classList.toggle('hidden', register);
-    $('formRegister').classList.toggle('hidden', !register);
-    $('tabLogin').classList.toggle('bg-white', !register);
-    $('tabRegister').classList.toggle('bg-white', register);
-}
-
-// Dipakai saat akun sudah dibuat tetapi data sekolahnya belum tersimpan.
-function setAccountFields(visible) {
-    $('accountFields').classList.toggle('hidden', !visible);
-    $('regPassword').required = visible;
-}
-
-function friendlyError(error) {
-    const text = String(error?.message || '');
-    if (/invalid login credentials/i.test(text)) return 'NPSN atau password salah.';
-    if (/already registered/i.test(text)) return 'NPSN sudah punya akun. Silakan masuk.';
-    if (/fetch/i.test(text)) return 'Tidak bisa terhubung. Periksa koneksi.';
-    return text || 'Terjadi kesalahan.';
+// Login dan pendaftaran ada di halaman utama, tab Guru / Admin.
+function goToLogin() {
+    window.location.replace('index.html#guru');
 }
 
 async function route() {
     const { data } = await guruDb.auth.getSession();
-
-    if (!data.session) {
-        setAccountFields(true);
-        showView('viewAuth');
-        return;
-    }
+    if (!data.session) return goToLogin();
 
     const { data: account, error } = await guruDb.rpc('get_my_account');
 
     if (error) {
-        showView('viewAuth');
         showMessage(friendlyError(error));
         return;
     }
 
-    if (!account) {
-        setAccountFields(false);
-        showTab(true);
-        showView('viewAuth');
-        showMessage('Lengkapi data sekolah Anda.', false);
-        return;
-    }
+    // Data sekolah belum lengkap: diselesaikan lewat form di halaman utama.
+    if (!account) return goToLogin();
 
     currentAccount = account;
 
@@ -179,86 +128,13 @@ function openUpgrade(item) {
     $('upgradeModal').classList.replace('hidden', 'flex');
 }
 
-async function withButton(form, task) {
-    const button = form.querySelector('.primary');
-    button.disabled = true;
-    try {
-        await task();
-    } catch (error) {
-        console.error(error);
-        showMessage(friendlyError(error));
-    } finally {
-        button.disabled = false;
-    }
-}
-
-async function handleLogin(event) {
-    event.preventDefault();
-    await withButton(event.target, async () => {
-        const { error } = await guruDb.auth.signInWithPassword({
-            email: loginEmail($('loginNpsn').value.trim()),
-            password: $('loginPassword').value
-        });
-        if (error) throw error;
-        await route();
-    });
-}
-
-async function handleRegister(event) {
-    event.preventDefault();
-    await withButton(event.target, async () => {
-        const school = {
-            p_npsn: $('regNpsn').value.trim(),
-            p_school_name: $('regSchool').value.trim(),
-            p_operator_name: $('regOperator').value.trim(),
-            p_whatsapp: $('regWhatsapp').value.trim()
-        };
-
-        const { data: session } = await guruDb.auth.getSession();
-
-        if (!session.session) {
-            // Cek NPSN dulu agar tidak membuat akun yang sia-sia.
-            const { data: existing, error: checkError } = await guruDb
-                .from('schools').select('npsn').eq('npsn', school.p_npsn).maybeSingle();
-            if (checkError) throw checkError;
-            if (existing) throw new Error('NPSN sudah terdaftar.');
-
-            const { data, error } = await guruDb.auth.signUp({
-                email: loginEmail(school.p_npsn),
-                password: $('regPassword').value
-            });
-            if (error) throw error;
-            if (!data.session) {
-                throw new Error('Pendaftaran belum bisa diproses. Hubungi pengelola.');
-            }
-        }
-
-        const { error } = await guruDb.rpc('register_school', school);
-        if (error) {
-            setAccountFields(false);
-            throw error;
-        }
-
-        event.target.reset();
-        await route();
-    });
-}
-
 async function logout() {
     await guruDb.auth.signOut();
-    showTab(false);
-    await route();
+    goToLogin();
 }
 
-$('loginNpsn').addEventListener('input', updateForgotLink);
-updateForgotLink();
-$('formLogin').addEventListener('submit', handleLogin);
-$('formRegister').addEventListener('submit', handleRegister);
-$('tabLogin').addEventListener('click', () => showTab(false));
-$('tabRegister').addEventListener('click', () => showTab(true));
 $('btnRecheck').addEventListener('click', route);
 $('btnCloseUpgrade').addEventListener('click', () => $('upgradeModal').classList.replace('flex', 'hidden'));
 document.querySelectorAll('.logout').forEach(button => button.addEventListener('click', logout));
 
-showTab(false);
 route();

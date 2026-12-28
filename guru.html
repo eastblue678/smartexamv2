@@ -10,45 +10,12 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         body { font-family: 'Plus Jakarta Sans', sans-serif; }
-        .field { display:block; width:100%; padding:.7rem 1rem; border:1px solid #e2e8f0; border-radius:.9rem; font-size:.8rem; outline:none; background:#fff; }
-        .field:focus { border-color:#a855f7; box-shadow:0 0 0 3px rgba(168,85,247,.12); }
         .primary { width:100%; padding:.8rem; border-radius:.9rem; color:#fff; font-weight:700; font-size:.8rem; background:linear-gradient(90deg,#7c3aed,#ec4899); }
         .primary:disabled { opacity:.6; }
     </style>
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-700">
     <p id="message" role="alert" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md rounded-2xl px-5 py-3 text-sm font-bold text-white shadow-xl"></p>
-
-    <!-- Masuk / Daftar -->
-    <main id="viewAuth" class="hidden max-w-md mx-auto p-4 pt-10">
-        <div class="bg-white rounded-3xl shadow-xl p-7">
-            <h1 class="text-xl font-extrabold text-slate-800 text-center">Portal Guru &amp; Proktor</h1>
-            <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-2xl my-5 text-xs font-bold">
-                <button type="button" id="tabLogin" class="py-2 rounded-xl">Masuk</button>
-                <button type="button" id="tabRegister" class="py-2 rounded-xl">Daftar Sekolah</button>
-            </div>
-
-            <form id="formLogin" class="space-y-3">
-                <input id="loginNpsn" class="field" placeholder="NPSN (8 angka)" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="username" required>
-                <input id="loginPassword" type="password" class="field" placeholder="Password" autocomplete="current-password" required>
-                <button class="primary">Masuk</button>
-                <a id="waForgot" class="block text-center text-xs font-bold text-emerald-600" target="_blank" rel="noopener">Lupa password? Hubungi via WhatsApp</a>
-            </form>
-
-            <form id="formRegister" class="hidden space-y-3">
-                <div id="accountFields" class="space-y-3">
-                    <input id="regPassword" type="password" class="field" placeholder="Password (minimal 8 karakter)" minlength="8" autocomplete="new-password" required>
-                </div>
-                <input id="regNpsn" class="field" placeholder="NPSN (8 angka)" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required>
-                <input id="regSchool" class="field" placeholder="Nama sekolah" minlength="3" maxlength="120" required>
-                <input id="regOperator" class="field" placeholder="Nama admin / proktor" minlength="3" maxlength="80" required>
-                <input id="regWhatsapp" class="field" placeholder="No. WhatsApp" inputmode="numeric" pattern="[0-9]{9,15}" required>
-                <button class="primary">Daftarkan Sekolah</button>
-            </form>
-
-            <a href="index.html" class="block text-center text-xs font-bold text-purple-600 mt-5">Ke halaman siswa</a>
-        </div>
-    </main>
 
     <!-- Menunggu persetujuan -->
     <main id="viewPending" class="hidden max-w-md mx-auto p-4 pt-16">
@@ -99,6 +66,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/config.js"></script>
+    <script src="js/guru-common.js"></script>
     <script src="js/guru.js"></script>
 </body>
 </html>

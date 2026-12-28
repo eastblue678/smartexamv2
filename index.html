@@ -133,10 +133,10 @@
 
         <!-- Tab Pemilihan Peran (Siswa / Guru) -->
         <div class="grid grid-cols-2 gap-1.5 bg-white/50 backdrop-blur-sm p-1.5 rounded-2xl mb-6 border border-white/60">
-            <button type="button" id="tabStudentBtn" class="py-2.5 text-xs font-bold rounded-xl transition-all bg-white text-purple-600 shadow-sm">
+            <button type="button" id="tabStudentBtn" onclick="switchLoginRole('student')" class="py-2.5 text-xs font-bold rounded-xl transition-all bg-white text-purple-600 shadow-sm">
                 <i class="fas fa-user-graduate mr-1.5"></i> Siswa
             </button>
-            <button type="button" id="tabTeacherBtn" onclick="window.location.href='guru.html'" class="py-2.5 text-xs font-bold rounded-xl transition-all text-slate-600 hover:text-slate-900">
+            <button type="button" id="tabTeacherBtn" onclick="switchLoginRole('teacher')" class="py-2.5 text-xs font-bold rounded-xl transition-all text-slate-600 hover:text-slate-900">
                 <i class="fas fa-chalkboard-user mr-1.5"></i> Guru / Admin
             </button>
         </div>
@@ -185,6 +185,53 @@
             </form>
         </div>
        
+        <!-- ================= SECTION LOGIN GURU / ADMIN ================= -->
+        <div id="teacherLoginSection" class="hidden space-y-4">
+            <div class="bg-white/50 border border-white/60 rounded-2xl p-4 text-center backdrop-blur-sm">
+                <div class="w-10 h-10 bg-purple-100 text-purple-600 rounded-xl flex items-center justify-center mx-auto mb-2 text-sm shadow-sm">
+                    <i class="fas fa-tools"></i>
+                </div>
+                <h3 class="text-xs font-bold text-slate-800 mb-1">Portal Guru & Proktor</h3>
+                <p class="text-[11px] text-slate-500 leading-relaxed">Kelola jadwal ujian dan pantau aktivitas siswa secara langsung.</p>
+            </div>
+
+            <form onsubmit="handleTeacherLogin(event)" class="space-y-3">
+                <div>
+                    <label class="block text-[10px] font-extrabold text-slate-500 uppercase tracking-widest mb-1.5 ml-1">NPSN</label>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                            <i class="fas fa-school text-purple-400"></i>
+                        </div>
+                        <input type="text" id="teacherNpsn" placeholder="Masukkan NPSN Sekolah" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required
+                            class="block w-full pl-11 pr-4 py-3 bg-white/70 border border-white/80 rounded-2xl text-slate-700 text-xs font-semibold focus:bg-white focus:border-purple-400 focus:ring-4 focus:ring-purple-400/10 outline-none transition-all shadow-sm">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-extrabold text-slate-500 uppercase tracking-widest mb-1.5 ml-1">Password</label>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                            <i class="fas fa-lock text-purple-400"></i>
+                        </div>
+                        <input type="password" id="teacherPassword" placeholder="Masukkan password" required
+                            class="block w-full pl-11 pr-4 py-3 bg-white/70 border border-white/80 rounded-2xl text-slate-700 text-xs font-semibold focus:bg-white focus:border-purple-400 focus:ring-4 focus:ring-purple-400/10 outline-none transition-all shadow-sm">
+                    </div>
+                </div>
+
+                <button type="submit" id="teacherSubmitBtn" class="w-full py-3.5 bg-gradient-to-r from-violet-600 via-purple-600 to-pink-500 hover:opacity-95 text-white font-bold rounded-2xl text-xs tracking-wide shadow-lg shadow-purple-500/25 transition-all active:scale-[0.98]">
+                    <i class="fas fa-right-to-bracket mr-2"></i> Masuk Dashboard Guru
+                </button>
+            </form>
+
+            <a id="waForgot" class="block text-center text-[11px] font-bold text-emerald-600" target="_blank" rel="noopener">
+                <i class="fab fa-whatsapp mr-1"></i> Lupa password? Hubungi via WhatsApp
+            </a>
+
+            <button onclick="toggleRegisterModal(true)" class="w-full py-3 bg-white/70 hover:bg-white text-purple-600 border border-purple-200 font-bold rounded-2xl text-xs tracking-wide transition-all shadow-sm">
+                <i class="fas fa-school-circle-check mr-2"></i> Daftarkan Sekolah Baru (Free Plan)
+            </button>
+        </div>
+
         <!-- Footer Keamanan Info -->
         <div class="mt-6 pt-4 border-t border-white/40 flex gap-3 items-center">
             <div class="bg-white/60 p-2.5 rounded-xl text-purple-500 text-xs shrink-0 shadow-sm">
@@ -370,6 +417,52 @@
         </div>
     </div>
 
+    <!-- Modal Form Pendaftaran Sekolah Baru -->
+    <div id="registerModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[200] hidden flex items-center justify-center p-4">
+        <div class="w-full max-w-md glass-card rounded-[2.5rem] p-8 relative max-h-[92vh] overflow-y-auto bg-white/95 shadow-2xl">
+            <button onclick="toggleRegisterModal(false)" class="absolute top-6 right-6 text-slate-400 hover:text-slate-700">
+                <i class="fas fa-xmark text-lg"></i>
+            </button>
+            <div class="text-center mb-6">
+                <div class="w-14 h-14 bg-gradient-to-tr from-violet-600 to-pink-500 rounded-2xl mx-auto flex items-center justify-center text-white shadow-lg mb-3">
+                    <i class="fas fa-school-circle-check text-xl"></i>
+                </div>
+                <h2 class="text-xl font-extrabold text-slate-800">Daftar Sekolah Baru</h2>
+                <p class="text-slate-500 text-xs mt-1">Paket Free, aktif setelah disetujui pengelola</p>
+            </div>
+            <form onsubmit="handleModalRegistration(event)" class="space-y-3">
+                <div>
+                    <label class="block text-[10px] font-extrabold text-slate-500 uppercase tracking-widest mb-1 ml-1">NPSN Sekolah</label>
+                    <input type="text" id="mRegNpsn" placeholder="Contoh: 70030581" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required
+                        class="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-xs font-semibold focus:bg-white focus:border-purple-400 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-extrabold text-slate-500 uppercase tracking-widest mb-1 ml-1">Nama Sekolah</label>
+                    <input type="text" id="mRegSchoolName" placeholder="Contoh: SMP Negeri 28 Malang" minlength="3" maxlength="120" required
+                        class="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-xs font-semibold focus:bg-white focus:border-purple-400 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-extrabold text-slate-500 uppercase tracking-widest mb-1 ml-1">Nama Admin / Proktor</label>
+                    <input type="text" id="mRegOperator" placeholder="Nama guru penanggung jawab" minlength="3" maxlength="80" required
+                        class="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-xs font-semibold focus:bg-white focus:border-purple-400 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-extrabold text-slate-500 uppercase tracking-widest mb-1 ml-1">No. WhatsApp Proktor</label>
+                    <input type="text" id="mRegWhatsapp" placeholder="Contoh: 081234567890" required oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                        class="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-xs font-semibold focus:bg-white focus:border-purple-400 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-extrabold text-slate-500 uppercase tracking-widest mb-1 ml-1">Password Admin</label>
+                    <input type="password" id="mRegPassword" placeholder="Minimal 8 karakter" required minlength="8"
+                        class="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-xs font-semibold focus:bg-white focus:border-purple-400 outline-none">
+                </div>
+                <button type="submit" id="mSubmitBtn" class="w-full py-3 bg-gradient-to-r from-violet-600 to-pink-500 text-white font-bold rounded-xl text-xs shadow-md mt-2">
+                    Simpan & Daftarkan Sekolah
+                </button>
+            </form>
+        </div>
+    </div>
+
     <!-- Audio Alarm Pelanggaran -->
     <audio id="alarmAudio" loop preload="auto">
         <source src="https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg" type="audio/ogg">
@@ -379,5 +472,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/config.js"></script>
     <script src="js/app.js"></script>
+    <script src="js/guru-common.js"></script>
+    <script src="js/guru-auth.js"></script>
 </body>
 </html>
