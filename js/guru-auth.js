@@ -2,7 +2,32 @@
 
 function toggleRegisterModal(show) {
     const modal = document.getElementById('registerModal');
-    if (modal) modal.classList.toggle('hidden', !show);
+    if (!modal) return;
+    modal.classList.toggle('hidden', !show);
+
+    // Form dikosongkan setiap ditutup, password kembali tersembunyi.
+    if (!show) {
+        modal.querySelector('form').reset();
+        setPasswordVisible('mRegPassword', false);
+    }
+}
+
+function setPasswordVisible(inputId, visible) {
+    const input = document.getElementById(inputId);
+    const button = document.querySelector(`[data-toggle-password="${inputId}"]`);
+    input.type = visible ? 'text' : 'password';
+    button.setAttribute('aria-pressed', String(visible));
+    button.setAttribute('aria-label', visible ? 'Sembunyikan password' : 'Tampilkan password');
+    button.querySelector('i').className = visible ? 'fas fa-eye-slash' : 'fas fa-eye';
+}
+
+// NPSN sudah punya akun: tutup form dan arahkan ke login.
+function redirectToLogin(npsn) {
+    toggleRegisterModal(false);
+    document.getElementById('teacherNpsn').value = npsn;
+    document.getElementById('teacherPassword').value = '';
+    updateForgotLink();
+    showNotif('NPSN sudah terdaftar. Silakan masuk.', 'error');
 }
 
 function updateForgotLink() {
@@ -68,7 +93,7 @@ async function handleModalRegistration(event) {
         const { data: existing, error: checkError } = await guruDb
             .from('schools').select('npsn').eq('npsn', school.p_npsn).maybeSingle();
         if (checkError) throw checkError;
-        if (existing) throw new Error('NPSN sudah terdaftar. Silakan masuk.');
+        if (existing) return redirectToLogin(school.p_npsn);
 
         const { data, error } = await guruDb.auth.signUp(credentials);
 
@@ -76,7 +101,7 @@ async function handleModalRegistration(event) {
             if (!/already registered/i.test(error.message)) throw error;
             // Pendaftaran sebelumnya terputus: masuk, lalu lanjutkan.
             const retry = await guruDb.auth.signInWithPassword(credentials);
-            if (retry.error) throw new Error('NPSN sudah punya akun dengan password lain. Hubungi pengelola.');
+            if (retry.error) return redirectToLogin(school.p_npsn);
         } else if (!data.session) {
             throw new Error('Pendaftaran belum bisa diproses. Hubungi pengelola.');
         }
@@ -89,9 +114,17 @@ async function handleModalRegistration(event) {
     } catch (error) {
         console.error(error);
         showNotif(friendlyError(error), 'error');
+    } finally {
         button.disabled = false;
     }
 }
+
+document.querySelectorAll('[data-toggle-password]').forEach(button => {
+    button.addEventListener('click', () => {
+        const id = button.dataset.togglePassword;
+        setPasswordVisible(id, document.getElementById(id).type === 'password');
+    });
+});
 
 document.getElementById('teacherNpsn').addEventListener('input', updateForgotLink);
 updateForgotLink();

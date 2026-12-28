@@ -213,8 +213,12 @@
                         <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                             <i class="fas fa-lock text-purple-400"></i>
                         </div>
-                        <input type="password" id="teacherPassword" placeholder="Masukkan password" required
-                            class="block w-full pl-11 pr-4 py-3 bg-white/70 border border-white/80 rounded-2xl text-slate-700 text-xs font-semibold focus:bg-white focus:border-purple-400 focus:ring-4 focus:ring-purple-400/10 outline-none transition-all shadow-sm">
+                        <div class="relative">
+                    <input type="password" id="teacherPassword" placeholder="Masukkan password" required
+                            class="block w-full pl-11 pr-11 py-3 bg-white/70 border border-white/80 rounded-2xl text-slate-700 text-xs font-semibold focus:bg-white focus:border-purple-400 focus:ring-4 focus:ring-purple-400/10 outline-none transition-all shadow-sm">
+                    <button type="button" data-toggle-password="teacherPassword" aria-label="Tampilkan password" aria-pressed="false"
+                        class="absolute inset-y-0 right-0 px-4 text-slate-400 hover:text-purple-600"><i class="fas fa-eye"></i></button>
+                    </div>
                     </div>
                 </div>
 
@@ -453,8 +457,12 @@
                 </div>
                 <div>
                     <label class="block text-[10px] font-extrabold text-slate-500 uppercase tracking-widest mb-1 ml-1">Password Admin</label>
+                    <div class="relative">
                     <input type="password" id="mRegPassword" placeholder="Minimal 8 karakter" required minlength="8"
-                        class="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-xs font-semibold focus:bg-white focus:border-purple-400 outline-none">
+                        class="block w-full pl-4 pr-11 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-xs font-semibold focus:bg-white focus:border-purple-400 outline-none">
+                    <button type="button" data-toggle-password="mRegPassword" aria-label="Tampilkan password" aria-pressed="false"
+                        class="absolute inset-y-0 right-0 px-4 text-slate-400 hover:text-purple-600"><i class="fas fa-eye"></i></button>
+                    </div>
                 </div>
                 <button type="submit" id="mSubmitBtn" class="w-full py-3 bg-gradient-to-r from-violet-600 to-pink-500 text-white font-bold rounded-xl text-xs shadow-md mt-2">
                     Simpan & Daftarkan Sekolah
