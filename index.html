@@ -11,6 +11,11 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="css/styles.css">
     <style>
+        /* Password guru disamarkan lewat CSS, bukan type="password", supaya Chrome tidak
+           memunculkan dialog "Change your password". Gaya ini sengaja di sini, bukan di
+           styles.css, agar tidak pernah tertinggal oleh cache. */
+        .pw-mask:not(:placeholder-shown) { -webkit-text-security: disc; }
+
         body {
             font-family: 'Plus Jakarta Sans', sans-serif;
             background: #f1f5f9;
@@ -206,8 +211,9 @@
                             <i class="fas fa-lock text-purple-400"></i>
                         </div>
                         <div class="relative">
-                    <input type="password" id="teacherPassword" placeholder="Masukkan password" required
-                            class="block w-full pl-11 pr-11 py-3 bg-white/70 border border-white/80 rounded-2xl text-slate-700 text-xs font-semibold focus:bg-white focus:border-purple-400 focus:ring-4 focus:ring-purple-400/10 outline-none transition-all shadow-sm">
+                    <input type="text" id="teacherPassword" placeholder="Masukkan password" required
+                            autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+                            class="pw-mask block w-full pl-11 pr-11 py-3 bg-white/70 border border-white/80 rounded-2xl text-slate-700 text-xs font-semibold focus:bg-white focus:border-purple-400 focus:ring-4 focus:ring-purple-400/10 outline-none transition-all shadow-sm">
                     <button type="button" data-toggle-password="teacherPassword" aria-label="Tampilkan password" aria-pressed="false"
                         class="absolute inset-y-0 right-0 px-4 text-slate-400 hover:text-purple-600"><i class="fas fa-eye"></i></button>
                     </div>
@@ -447,8 +453,9 @@
                 <div>
                     <label class="block text-[10px] font-extrabold text-slate-500 uppercase tracking-widest mb-1 ml-1">Password Admin</label>
                     <div class="relative">
-                    <input type="password" id="mRegPassword" placeholder="Minimal 8 karakter" required minlength="8"
-                        class="block w-full pl-4 pr-11 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-xs font-semibold focus:bg-white focus:border-purple-400 outline-none">
+                    <input type="text" id="mRegPassword" placeholder="Minimal 8 karakter" required minlength="8"
+                        autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+                        class="pw-mask block w-full pl-4 pr-11 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-xs font-semibold focus:bg-white focus:border-purple-400 outline-none">
                     <button type="button" data-toggle-password="mRegPassword" aria-label="Tampilkan password" aria-pressed="false"
                         class="absolute inset-y-0 right-0 px-4 text-slate-400 hover:text-purple-600"><i class="fas fa-eye"></i></button>
                     </div>
@@ -470,6 +477,6 @@
     <script src="js/config.js"></script>
     <script src="js/app.js"></script>
     <script src="js/guru-common.js"></script>
-    <script src="js/guru-auth.js"></script>
+    <script src="js/guru-auth.js?v=2"></script>
 </body>
 </html>

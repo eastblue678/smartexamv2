@@ -358,7 +358,7 @@ function renderStudents() {
             + '<td><input type="checkbox" class="student-check" value="' + esc(s.nisn) + '"' + checked + '></td>'
             + '<td class="font-mono text-xs font-bold text-slate-600">' + esc(s.nisn) + '</td>'
             + '<td><p class="font-bold text-slate-800">' + esc(s.full_name) + '</p><p class="text-xs text-slate-500">Kelas ' + esc(s.class_name || '-') + ' · Ruang ' + esc(s.room_name || '-') + (s.grade_level ? ' · Tingkat ' + esc(s.grade_level) : '') + '</p></td>'
-            + '<td class="text-xs text-slate-500">' + esc(s.description || 'ISLAM') + '</td>'
+            + '<td class="text-xs text-slate-500">' + esc(s.description || '-') + '</td>'
             + '<td>' + (active ? '<span class="pill bg-emerald-50 text-emerald-700">Aktif</span>' : '<span class="pill bg-rose-50 text-rose-600">Nonaktif</span>') + '</td>'
             + '<td class="text-right whitespace-nowrap">'
             + (active ? '<button type="button" class="icon-btn" data-student-off="' + esc(s.nisn) + '" title="Nonaktifkan"><i class="fas fa-user-slash"></i></button>'
@@ -467,17 +467,16 @@ function openExamModal(exam, copy = false) {
     const editing = exam && !copy;
     $('examModalTitle').textContent = editing ? 'Edit Jadwal' : copy ? 'Duplikat Jadwal' : 'Buat Jadwal Baru';
     $('exId').value = editing ? exam.exam_id : '';
-    // Jadwal baru: mulai 15 menit lagi (dibulatkan 5 menit), selesai 2 jam kemudian
-    // tetapi tidak melewati tengah malam.
-    const start = exam ? new Date(exam.start_time) : new Date(Math.ceil((Date.now() + 15 * 60000) / 300000) * 300000);
-    let end = exam ? new Date(exam.end_time) : new Date(start.getTime() + 120 * 60000);
-    if (!exam && wibDate(end) !== wibDate(start)) end = new Date(wibDate(start) + 'T23:59:00+07:00');
+    // Jadwal baru: tanggal, jam, dan durasi dikosongkan supaya diisi sendiri.
+    const clock = v => fmtDate(v, { hour: '2-digit', minute: '2-digit', hour12: false }).replace('.', ':');
+    $('exDate').value = exam ? wibDate(exam.start_time) : '';
+    $('exStart').value = exam ? clock(exam.start_time) : '';
+    $('exEnd').value = exam ? clock(exam.end_time) : '';
+    $('exDuration').value = exam?.duration_minutes || '';
     // Jadwal lama bisa berlangsung lebih dari satu hari; selisih harinya dipertahankan.
-    $('exId').dataset.dayOffset = String(Math.round((Date.parse(wibDate(end)) - Date.parse(wibDate(start))) / 86400000));
-    $('exDate').value = wibDate(start);
-    $('exStart').value = fmtDate(start, { hour: '2-digit', minute: '2-digit', hour12: false }).replace('.', ':');
-    $('exEnd').value = fmtDate(end, { hour: '2-digit', minute: '2-digit', hour12: false }).replace('.', ':');
-    $('exDuration').value = exam?.duration_minutes || 90;
+    $('exId').dataset.dayOffset = exam
+        ? String(Math.round((Date.parse(wibDate(exam.end_time)) - Date.parse(wibDate(exam.start_time))) / 86400000))
+        : '0';
     $('exSubject').value = exam?.subject || '';
     $('exTarget').value = exam?.target_class || '';
     $('exLink').value = exam?.exam_link || '';

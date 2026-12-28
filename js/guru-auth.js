@@ -12,10 +12,15 @@ function toggleRegisterModal(show) {
     }
 }
 
+// Kolom password bertipe teks yang disamarkan kelas pw-mask (lihat index.html).
+// Browser yang tidak mendukungnya tetap memakai type="password".
+const canMask = CSS.supports('-webkit-text-security', 'disc');
+
 function setPasswordVisible(inputId, visible) {
     const input = document.getElementById(inputId);
     const button = document.querySelector(`[data-toggle-password="${inputId}"]`);
-    input.type = visible ? 'text' : 'password';
+    input.classList.toggle('pw-mask', !visible);
+    if (!canMask) input.type = visible ? 'text' : 'password';
     button.setAttribute('aria-pressed', String(visible));
     button.setAttribute('aria-label', visible ? 'Sembunyikan password' : 'Tampilkan password');
     button.querySelector('i').className = visible ? 'fas fa-eye-slash' : 'fas fa-eye';
@@ -122,8 +127,9 @@ async function handleModalRegistration(event) {
 document.querySelectorAll('[data-toggle-password]').forEach(button => {
     button.addEventListener('click', () => {
         const id = button.dataset.togglePassword;
-        setPasswordVisible(id, document.getElementById(id).type === 'password');
+        setPasswordVisible(id, document.getElementById(id).classList.contains('pw-mask'));
     });
+    setPasswordVisible(button.dataset.togglePassword, false);
 });
 
 document.getElementById('teacherNpsn').addEventListener('input', updateForgotLink);

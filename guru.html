@@ -296,7 +296,7 @@
                 <div><label class="label" for="stClass">Kelas</label><input id="stClass" class="field" placeholder="Misal: 9A" maxlength="30"></div>
                 <div><label class="label" for="stRoom">Ruang</label><input id="stRoom" class="field" placeholder="Misal: R.01" maxlength="30"></div>
             </div>
-            <div><label class="label" for="stDesc">Keterangan / Kelompok</label><input id="stDesc" class="field" placeholder="Misal: KRISTEN (kosong = ISLAM)" maxlength="120">
+            <div><label class="label" for="stDesc">Keterangan / Kelompok</label><input id="stDesc" class="field" placeholder="Misal: KRISTEN (boleh kosong)" maxlength="120">
                 <p class="text-[11px] text-slate-400 mt-1 ml-1">Dipakai untuk jadwal per kelompok, misal target ISLAM7 atau KRISTEN7. Pisahkan dengan koma.</p></div>
             <div class="flex gap-2 pt-2"><button type="button" class="ghost flex-1 close-modal">Batal</button><button type="submit" id="btnSaveStudent" class="primary flex-1">Simpan</button></div>
         </form>
@@ -331,7 +331,7 @@
             <input type="hidden" id="exId">
             <div class="grid grid-cols-2 gap-3">
                 <div><label class="label" for="exDate">Tanggal</label><input id="exDate" type="date" class="field" required></div>
-                <div><label class="label" for="exDuration">Durasi (menit)</label><input id="exDuration" type="number" min="1" max="600" class="field" required placeholder="90"></div>
+                <div><label class="label" for="exDuration">Durasi (menit)</label><input id="exDuration" type="number" min="1" max="600" class="field" required placeholder="Contoh: 90"></div>
                 <div><label class="label" for="exStart">Mulai (WIB)</label><input id="exStart" type="time" class="field" required></div>
                 <div><label class="label" for="exEnd">Selesai (WIB)</label><input id="exEnd" type="time" class="field" required></div>
             </div>
@@ -376,6 +376,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/config.js"></script>
     <script src="js/guru-common.js"></script>
-    <script src="js/guru.js"></script>
+    <script src="js/guru.js?v=2"></script>
 </body>
 </html>
