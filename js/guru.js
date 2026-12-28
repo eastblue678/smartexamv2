@@ -29,7 +29,9 @@ const state = {
     page: 'dashboard',
     students: [], studentPage: 1, studentSelected: new Set(),
     exams: [], examPage: 1, examSelected: new Set(), examFilter: 'today',
-    sessions: [], violations: [],
+    sessions: [], sessionSelected: new Set(),
+    violations: [], violationSelected: new Set(),
+    logo: '',
     liveTimer: null
 };
 
@@ -67,14 +69,14 @@ function showMessage(text, isError = true) {
     messageTimer = setTimeout(() => el.classList.add('hidden'), 6000);
 }
 
-// Fungsi database belum dipasang (db/007 belum dijalankan).
+// Fungsi database belum dipasang (db/007 atau db/009 belum dijalankan).
 const isMissingFn = error => error?.code === 'PGRST202' || /could not find the function/i.test(error?.message || '');
 
 async function rpc(name, args) {
     const { data, error } = await guruDb.rpc(name, args);
     if (error) {
         if (isMissingFn(error)) {
-            const e = new Error('Fitur ini menunggu pembaruan database (db/007_dashboard_guru.sql). Hubungi pengelola.');
+            const e = new Error('Fitur ini menunggu pembaruan database (jalankan file terbaru di folder db). Hubungi pengelola.');
             e.missing = true;
             throw e;
         }
@@ -354,16 +356,19 @@ function renderStudents() {
     state.studentPage = p.current;
     $('studentRows').innerHTML = p.slice.length ? p.slice.map(s => {
         const active = (s.account_status || 'ACTIVE').toUpperCase() !== 'INACTIVE';
+        const blocked = isBlocked(s);
         const checked = state.studentSelected.has(s.nisn) ? ' checked' : '';
         return '<tr>'
             + '<td><input type="checkbox" class="student-check" value="' + esc(s.nisn) + '"' + checked + '></td>'
             + '<td class="font-mono text-xs font-bold text-slate-600">' + esc(s.nisn) + '</td>'
             + '<td><p class="font-bold text-slate-800">' + esc(s.full_name) + '</p><p class="text-xs text-slate-500">Kelas ' + esc(s.class_name || '-') + ' · Ruang ' + esc(s.room_name || '-') + (s.grade_level ? ' · Tingkat ' + esc(s.grade_level) : '') + '</p></td>'
             + '<td class="text-xs text-slate-500">' + esc(s.description || '-') + '</td>'
-            + '<td>' + (active ? '<span class="pill bg-emerald-50 text-emerald-700">Aktif</span>' : '<span class="pill bg-rose-50 text-rose-600">Nonaktif</span>') + '</td>'
+            + '<td>' + (blocked ? '<span class="pill bg-rose-50 text-rose-600"><i class="fas fa-ban"></i>Diblokir</span>'
+                : active ? '<span class="pill bg-emerald-50 text-emerald-700">Aktif</span>' : '<span class="pill bg-slate-100 text-slate-500">Nonaktif</span>') + '</td>'
             + '<td class="text-right whitespace-nowrap">'
-            + (active ? '<button type="button" class="icon-btn" data-student-off="' + esc(s.nisn) + '" title="Nonaktifkan"><i class="fas fa-user-slash"></i></button>'
-                      : '<button type="button" class="icon-btn" data-student-on="' + esc(s.nisn) + '" title="Aktifkan / buka blokir"><i class="fas fa-user-check"></i></button>')
+            + (blocked ? '<button type="button" class="icon-btn" data-unblock="' + esc(s.nisn) + '" title="Buka blokir"><i class="fas fa-lock-open"></i></button>'
+                : active ? '<button type="button" class="icon-btn" data-student-off="' + esc(s.nisn) + '" title="Nonaktifkan"><i class="fas fa-user-slash"></i></button>'
+                      : '<button type="button" class="icon-btn" data-student-on="' + esc(s.nisn) + '" title="Aktifkan"><i class="fas fa-user-check"></i></button>')
             + '<button type="button" class="icon-btn" data-student-edit="' + esc(s.nisn) + '" title="Edit"><i class="fas fa-pen"></i></button>'
             + '<button type="button" class="icon-btn red" data-student-del="' + esc(s.nisn) + '" title="Hapus"><i class="fas fa-trash"></i></button></td></tr>';
     }).join('') : emptyRow(6, state.students.length ? 'Tidak ada siswa yang cocok.' : 'Belum ada data siswa. Tambah atau import siswa.', 'fa-users');
@@ -373,7 +378,15 @@ function renderStudents() {
     const n = state.studentSelected.size;
     $('btnDeleteStudents').classList.toggle('hidden', !n);
     $('btnDeleteStudents').querySelector('span').textContent = 'Hapus (' + n + ')';
+    const blocked = selectedBlocked().length;
+    $('btnUnblockStudents').classList.toggle('hidden', !blocked);
+    $('btnUnblockStudents').querySelector('span').textContent = 'Buka Blokir (' + blocked + ')';
 }
+
+// Diblokir sistem karena pelanggaran. Tanpa db/009 kolom blocked belum ada,
+// jadi semua siswa nonaktif dianggap diblokir seperti sebelumnya.
+const isBlocked = s => s.blocked ?? (s.account_status || '').toUpperCase() === 'INACTIVE';
+const selectedBlocked = () => state.students.filter(s => state.studentSelected.has(s.nisn) && isBlocked(s));
 
 function fillClassOptions() {
     const classes = [...new Set(state.students.map(s => (s.class_name || '').toUpperCase()).filter(Boolean))].sort();
@@ -486,17 +499,27 @@ function openExamModal(exam, copy = false) {
     openModal('examModal');
 }
 
+function confirmUnblock(list, reload) {
+    const who = list.length === 1 ? list[0].full_name + ' (' + list[0].nisn + ')' : list.length + ' siswa';
+    confirmDialog('Buka blokir?', who + ' aktif kembali. Semua pelanggaran dan sesi ujiannya dihapus. Cetak berita acara dulu jika perlu.', async () => {
+        if (list.length === 1) await rpc('guru_unblock_student', { p_nisn: list[0].nisn });
+        else await rpc('guru_unblock_students', { p_nisns: list.map(s => s.nisn) });
+        showMessage('Blokir dibuka. Siswa bisa masuk ujian lagi.', false);
+        await reload();
+    }, 'Buka Blokir');
+}
+
 /* ---------- Pantau langsung ---------- */
 
 const isFresh = s => Date.now() - Date.parse(s.last_seen) < 3 * 60000;
 
 async function loadLive() {
-    if (!state.sessions.length) $('liveRows').innerHTML = emptyRow(6, 'Memuat sesi...', 'fa-circle-notch fa-spin');
+    if (!state.sessions.length) $('liveRows').innerHTML = emptyRow(7, 'Memuat sesi...', 'fa-circle-notch fa-spin');
     try {
         state.sessions = await rpc('guru_list_sessions');
         $('liveUpdated').textContent = fmtDate(Date.now(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     } catch (error) {
-        $('liveRows').innerHTML = emptyRow(6, friendlyError(error), 'fa-database');
+        $('liveRows').innerHTML = emptyRow(7, friendlyError(error), 'fa-database');
         return;
     }
     renderLive();
@@ -512,6 +535,16 @@ function sessionBadge(s) {
     return '<span class="pill bg-emerald-50 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Online</span>';
 }
 
+const sessionKey = s => s.student_nisn + '|' + s.exam_id;
+
+function filteredSessions() {
+    const q = $('liveSearch').value.trim().toLowerCase();
+    return state.sessions.filter(s => !q || [s.student_name, s.student_nisn, s.student_class, s.room_name, s.subject].some(v => String(v || '').toLowerCase().includes(q)));
+}
+
+// Hanya baris yang sedang tampil, supaya pilihan yang tersembunyi filter tidak ikut terhapus.
+const selectedSessions = () => filteredSessions().filter(s => state.sessionSelected.has(sessionKey(s)));
+
 function renderLive() {
     const all = state.sessions;
     const count = fn => all.filter(fn).length;
@@ -521,9 +554,13 @@ function renderLive() {
         + mini('Selesai', count(s => s.status === 'FINISHED'), 'text-slate-700')
         + mini('Diblokir', count(s => s.status === 'BLOCKED'), 'text-rose-600');
 
-    const q = $('liveSearch').value.trim().toLowerCase();
-    const rows = all.filter(s => !q || [s.student_name, s.student_nisn, s.student_class, s.room_name, s.subject].some(v => String(v || '').toLowerCase().includes(q)));
+    const rows = filteredSessions();
+    const selected = selectedSessions().length;
+    $('checkAllSessions').checked = rows.length > 0 && selected === rows.length;
+    $('btnResetSessions').classList.toggle('hidden', !selected);
+    $('btnResetSessions').querySelector('span').textContent = 'Reset Terpilih (' + selected + ')';
     $('liveRows').innerHTML = rows.length ? rows.map(s => '<tr>'
+        + '<td><input type="checkbox" class="session-check" value="' + esc(sessionKey(s)) + '"' + (state.sessionSelected.has(sessionKey(s)) ? ' checked' : '') + '></td>'
         + '<td><p class="font-bold text-slate-800">' + esc(s.student_name) + '</p><p class="text-xs text-slate-500">' + esc(s.student_nisn) + ' · ' + esc(s.student_class || '-') + ' · ' + esc(s.room_name || '-') + '</p></td>'
         + '<td class="text-xs font-semibold">' + esc(s.subject) + '</td>'
         + '<td>' + sessionBadge(s) + '</td>'
@@ -531,58 +568,108 @@ function renderLive() {
         + '<td class="text-xs text-slate-500">' + timeAgo(s.last_seen) + '</td>'
         + '<td class="text-right whitespace-nowrap">'
         + (s.status === 'BLOCKED' ? '<button type="button" class="icon-btn" data-unblock="' + esc(s.student_nisn) + '" title="Buka blokir"><i class="fas fa-lock-open"></i></button>' : '')
-        + '<button type="button" class="icon-btn red" data-session-reset="' + esc(s.student_nisn) + '" data-exam="' + esc(s.exam_id) + '" title="Reset sesi (siswa bisa masuk lagi)"><i class="fas fa-rotate-left"></i></button></td></tr>').join('')
-        : emptyRow(6, all.length ? 'Tidak ada sesi yang cocok.' : 'Belum ada siswa yang masuk ujian.', 'fa-tower-broadcast');
+        + '<button type="button" class="icon-btn red" data-session-reset="' + esc(s.student_nisn) + '" data-exam="' + esc(s.exam_id) + '" title="Reset sesi"><i class="fas fa-rotate-left"></i></button></td></tr>').join('')
+        : emptyRow(7, all.length ? 'Tidak ada sesi yang cocok.' : 'Belum ada siswa yang masuk ujian.', 'fa-tower-broadcast');
 }
 
 /* ---------- Log pelanggaran ---------- */
 
 async function loadViolations() {
-    $('violationRows').innerHTML = emptyRow(5, 'Memuat log...', 'fa-circle-notch fa-spin');
+    $('violationRows').innerHTML = emptyRow(6, 'Memuat log...', 'fa-circle-notch fa-spin');
     try {
         state.violations = await rpc('guru_list_violations');
     } catch (error) {
         state.violations = [];
-        $('violationRows').innerHTML = emptyRow(5, friendlyError(error), 'fa-database');
+        $('violationRows').innerHTML = emptyRow(6, friendlyError(error), 'fa-database');
         return;
     }
+    fillSubjectOptions();
     renderViolations();
+}
+
+function fillSubjectOptions() {
+    const el = $('violationSubject');
+    const current = el.value;
+    const subjects = [...new Set(state.violations.map(v => v.subject).filter(Boolean))].sort();
+    el.replaceChildren(new Option('Semua mapel', ''), ...subjects.map(s => new Option(s, s)));
+    el.value = subjects.includes(current) ? current : '';
 }
 
 function filteredViolations() {
     const q = $('violationSearch').value.trim().toLowerCase();
     const day = $('violationDate').value;
+    const subject = $('violationSubject').value;
     return state.violations.filter(v => (!day || wibDate(v.created_at) === day)
+        && (!subject || v.subject === subject)
         && (!q || [v.student_name, v.student_nisn, v.student_class, v.student_room, v.subject, v.violation_type].some(x => String(x || '').toLowerCase().includes(q))));
 }
 
+const selectedViolations = () => filteredViolations().filter(v => state.violationSelected.has(String(v.id)));
+
 function renderViolations() {
     const rows = filteredViolations();
+    const selected = selectedViolations().length;
+    $('checkAllViolations').checked = rows.length > 0 && selected === rows.length;
+    $('btnDeleteViolations').classList.toggle('hidden', !selected);
+    $('btnDeleteViolations').querySelector('span').textContent = 'Hapus Terpilih (' + selected + ')';
+    $('btnPrintViolations').querySelector('span').textContent = 'Print Berita Acara' + (selected ? ' (' + selected + ')' : '');
     $('violationRows').innerHTML = rows.length ? rows.map(v => '<tr>'
+        + '<td><input type="checkbox" class="violation-check" value="' + esc(v.id) + '"' + (state.violationSelected.has(String(v.id)) ? ' checked' : '') + '></td>'
         + '<td class="text-xs"><p class="font-bold text-slate-700">' + fmtTime(v.created_at) + ' WIB</p><p class="text-slate-400">' + fmtDay(v.created_at) + '</p></td>'
         + '<td><p class="font-bold text-slate-800">' + esc(v.student_name) + '</p><p class="text-xs text-slate-500">' + esc(v.student_nisn) + ' · ' + esc(v.student_class || '-') + ' · ' + esc(v.student_room || '-') + '</p></td>'
         + '<td class="text-xs font-semibold">' + esc(v.subject) + '</td>'
         + '<td><span class="text-xs font-semibold text-slate-700">' + esc(v.violation_type) + '</span> '
         + (v.action_taken === 'BLOCKED' ? '<span class="pill bg-rose-50 text-rose-600">Diblokir</span>' : '<span class="pill bg-amber-50 text-amber-700">Peringatan</span>') + '</td>'
         + '<td class="text-right">' + (v.action_taken === 'BLOCKED' ? '<button type="button" class="icon-btn" data-unblock="' + esc(v.student_nisn) + '" title="Buka blokir siswa"><i class="fas fa-lock-open"></i></button>' : '') + '</td></tr>').join('')
-        : emptyRow(5, state.violations.length ? 'Tidak ada pelanggaran untuk filter ini.' : 'Belum ada pelanggaran tercatat.', 'fa-shield-halved');
+        : emptyRow(6, state.violations.length ? 'Tidak ada pelanggaran untuk filter ini.' : 'Belum ada pelanggaran tercatat.', 'fa-shield-halved');
 }
 
-function printViolations() {
-    const rows = filteredViolations();
-    const { account } = state;
-    const day = $('violationDate').value;
-    $('printArea').innerHTML = '<div style="font-family:Arial,sans-serif;color:#000">'
-        + '<h2 style="text-align:center;margin:0">BERITA ACARA PELANGGARAN UJIAN</h2>'
-        + '<p style="text-align:center;margin:4px 0 16px">' + esc(account.school_name) + ' (NPSN ' + esc(account.npsn) + ')' + (day ? ' · ' + esc(fmtDay(day + 'T12:00:00+07:00')) : '') + '</p>'
-        + '<table style="width:100%;border-collapse:collapse;font-size:12px" border="1" cellpadding="6"><thead><tr style="background:#eee"><th>No</th><th>Waktu (WIB)</th><th>NISN</th><th>Nama</th><th>Kelas/Ruang</th><th>Mapel</th><th>Pelanggaran</th><th>Tindakan</th></tr></thead><tbody>'
-        + (rows.length ? rows.map((v, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(fmtDate(v.created_at, { dateStyle: 'short', timeStyle: 'short' })) + '</td><td>' + esc(v.student_nisn) + '</td><td>' + esc(v.student_name) + '</td><td>' + esc((v.student_class || '-') + ' / ' + (v.student_room || '-')) + '</td><td>' + esc(v.subject) + '</td><td>' + esc(v.violation_type) + '</td><td>' + (v.action_taken === 'BLOCKED' ? 'Diblokir' : 'Peringatan') + '</td></tr>').join('')
-            : '<tr><td colspan="8" style="text-align:center">Tidak ada pelanggaran.</td></tr>')
+// Mencetak baris yang dicentang. Jika tidak ada, semua baris yang sedang tampil.
+// Judul halaman dipakai browser sebagai nama file saat "Simpan sebagai PDF".
+async function printViolations() {
+    const selected = selectedViolations();
+    const rows = selected.length ? selected : filteredViolations();
+    if (!rows.length) return showMessage('Tidak ada pelanggaran untuk dicetak.');
+
+    let kop = {};
+    try { kop = await rpc('guru_get_letterhead'); } catch (error) { console.error(error); }
+
+    const school = kop.school_name || state.account.school_name;
+    const subjects = [...new Set(rows.map(v => v.subject).filter(Boolean))];
+    const longDay = v => fmtDate(v, { day: 'numeric', month: 'long', year: 'numeric' });
+    const times = rows.map(v => Date.parse(v.created_at));
+    const [first, last] = [longDay(Math.min(...times)), longDay(Math.max(...times))];
+    const contact = [kop.email && 'Email: ' + kop.email, kop.website && 'Website: ' + kop.website].filter(Boolean).join(' | ');
+
+    $('printArea').innerHTML = '<div class="ba"><div class="ba-kop">'
+        + (kop.logo_url ? '<img alt="" src="' + esc(kop.logo_url) + '">' : '')
+        + '<div>' + (kop.education_department ? '<h2>' + esc(kop.education_department.toUpperCase()) + '</h2>' : '')
+        + '<h1>' + esc(school.toUpperCase()) + '</h1>'
+        + (kop.address ? '<p>' + esc(kop.address) + '</p>' : '')
+        + (contact ? '<p class="kontak">' + esc(contact) + '</p>' : '') + '</div></div>'
+        + '<div class="ba-judul">BERITA ACARA LAPORAN PELANGGARAN UJIAN</div>'
+        + '<p>Pada hari ini, tanggal <b>' + esc(first === last ? first : first + ' s.d. ' + last) + '</b>, telah dilaporkan aktivitas pelanggaran pada sistem Smart Exam sebagai berikut:</p>'
+        + '<table><thead><tr><th>Waktu</th><th>Identitas Siswa</th><th>Mapel</th><th>Keterangan</th></tr></thead><tbody>'
+        + rows.map(v => '<tr><td class="tengah">' + esc(fmtDate(v.created_at, { day: 'numeric', month: 'short', year: 'numeric' })) + ', ' + esc(fmtTime(v.created_at)) + '</td>'
+            + '<td>' + esc([v.student_name, v.student_class].filter(Boolean).join(' ') + (v.student_room ? ' • ' + v.student_room : '')) + '</td>'
+            + '<td class="tengah">' + esc(v.subject) + '</td>'
+            // Nomor urut "(3) " di depan jenis pelanggaran tidak dicetak.
+            + '<td>' + esc(String(v.violation_type || '').replace(/^\(\d+\)\s*/, '').toUpperCase()) + '</td></tr>').join('')
         + '</tbody></table>'
-        + '<div style="display:flex;justify-content:flex-end;margin-top:40px"><div style="text-align:center;width:240px"><p>Proktor / Pengawas,</p><br><br><br><p>( ' + esc(account.operator_name) + ' )</p></div></div></div>';
-    $('printArea').classList.remove('hidden');
+        + '<div class="ba-ttd"><p>..............., .................... 20....</p><p style="margin-top:14px">Pengawas Ujian,</p><p style="margin-top:60px"><b>( ........................................... )</b></p></div></div>';
+
+    const logo = $('printArea').querySelector('img');
+    if (logo) await logo.decode().catch(() => logo.remove());
+
+    const title = document.title;
+    document.title = ('Berita Acara ' + (subjects.length > 3 ? 'Beberapa Mapel' : subjects.join(', ')) + ' - ' + school).replace(/[\\/:*?"<>|]+/g, '-');
+    document.body.classList.add('printing');
+    window.addEventListener('afterprint', () => {
+        document.title = title;
+        document.body.classList.remove('printing');
+        $('printArea').innerHTML = '';
+    }, { once: true });
     window.print();
-    $('printArea').classList.add('hidden');
 }
 
 /* ---------- Pengaturan ---------- */
@@ -619,6 +706,43 @@ async function loadSettings() {
     } catch (error) {
         showMessage(friendlyError(error));
     }
+    await loadLetterhead();
+}
+
+// Formulir hanya tampil jika datanya terbaca, supaya kop lama tidak tertimpa isian kosong.
+async function loadLetterhead() {
+    $('letterheadCard').classList.add('hidden');
+    if (!hasFeature('violations')) return;
+    try {
+        const kop = await rpc('guru_get_letterhead');
+        $('kopDepartment').value = kop.education_department || '';
+        $('kopAddress').value = kop.address || '';
+        $('kopEmail').value = kop.email || '';
+        $('kopWebsite').value = kop.website || '';
+        $('kopLogoFile').value = '';
+        showLogo(kop.logo_url || '');
+        $('letterheadCard').classList.remove('hidden');
+    } catch (error) {
+        console.error(error);
+    }
+}
+
+function showLogo(src) {
+    state.logo = src;
+    if (src) $('kopLogo').src = src;
+    $('kopLogo').classList.toggle('hidden', !src);
+    $('btnRemoveLogo').classList.toggle('hidden', !src);
+}
+
+// Logo diperkecil di browser lalu disimpan sebagai data URL.
+async function readLogo(file) {
+    const image = await createImageBitmap(file);
+    const scale = Math.min(1, 240 / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
 }
 
 /* ---------- Peristiwa ---------- */
@@ -681,14 +805,16 @@ function bindEvents() {
                 await loadStudents();
             }, 'Nonaktifkan');
         }
+        if (b.dataset.unblock) confirmUnblock([find(b.dataset.unblock)], loadStudents);
         if (b.dataset.studentOn) {
             withButton(b, async () => {
-                await rpc('guru_unblock_student', { p_nisn: b.dataset.studentOn });
+                await rpc('guru_set_student_status', { p_nisn: b.dataset.studentOn, p_active: true });
                 showMessage('Siswa diaktifkan.', false);
                 await loadStudents();
             });
         }
     });
+    $('btnUnblockStudents').addEventListener('click', () => confirmUnblock(selectedBlocked(), loadStudents));
     $('btnDeleteStudents').addEventListener('click', () => {
         const list = [...state.studentSelected];
         confirmDialog('Hapus ' + list.length + ' siswa?', 'Data siswa terpilih akan dihapus permanen.', async () => {
@@ -808,39 +934,100 @@ function bindEvents() {
     // Pantau langsung & pelanggaran
     $('liveSearch').addEventListener('input', renderLive);
     $('btnLiveRefresh').addEventListener('click', loadLive);
-    const unblock = nisn => withButton(document.activeElement || $('btnLiveRefresh'), async () => {
-        await rpc('guru_unblock_student', { p_nisn: nisn });
-        showMessage('Blokir dibuka. Siswa bisa masuk ujian lagi.', false);
-        state.page === 'live' ? await loadLive() : await loadViolations();
+    $('checkAllSessions').addEventListener('change', e => {
+        filteredSessions().forEach(s => e.target.checked ? state.sessionSelected.add(sessionKey(s)) : state.sessionSelected.delete(sessionKey(s)));
+        renderLive();
     });
+    $('liveRows').addEventListener('change', e => {
+        if (!e.target.classList.contains('session-check')) return;
+        e.target.checked ? state.sessionSelected.add(e.target.value) : state.sessionSelected.delete(e.target.value);
+        renderLive();
+    });
+    const resetNote = 'Siswa yang sedang mengerjakan otomatis dikeluarkan. Pelanggaran dan status blokir tidak berubah.';
     $('liveRows').addEventListener('click', e => {
         const b = e.target.closest('button');
         if (!b) return;
-        if (b.dataset.unblock) unblock(b.dataset.unblock);
+        if (b.dataset.unblock) {
+            const s = state.sessions.find(x => x.student_nisn === b.dataset.unblock);
+            confirmUnblock([{ nisn: s.student_nisn, full_name: s.student_name }], loadLive);
+        }
         if (b.dataset.sessionReset) {
-            confirmDialog('Reset sesi siswa?', 'Sesi dihapus dan siswa bisa masuk ujian ini lagi.', async () => {
+            confirmDialog('Reset sesi siswa?', 'Sesi ujian ini dihapus. ' + resetNote, async () => {
                 await rpc('guru_reset_sessions', { p_nisn: b.dataset.sessionReset, p_exam_id: b.dataset.exam });
+                showMessage('Sesi direset.', false);
                 await loadLive();
             }, 'Reset');
         }
     });
-    $('btnResetAllSessions').addEventListener('click', () => confirmDialog('Reset semua sesi?', 'Semua sesi ujian sekolah dihapus. Jangan lakukan saat ujian berlangsung.', async () => {
+    $('btnResetSessions').addEventListener('click', () => {
+        const list = selectedSessions();
+        confirmDialog('Reset ' + list.length + ' sesi?', 'Sesi terpilih dihapus. ' + resetNote, async () => {
+            const n = await rpc('guru_reset_session_list', { p_sessions: list.map(s => ({ nisn: s.student_nisn, exam_id: String(s.exam_id) })) });
+            state.sessionSelected.clear();
+            showMessage(n + ' sesi direset.', false);
+            await loadLive();
+        }, 'Reset');
+    });
+    $('btnResetAllSessions').addEventListener('click', () => confirmDialog('Reset semua sesi?', 'Semua sesi ujian sekolah dihapus. ' + resetNote, async () => {
         const n = await rpc('guru_reset_sessions', { p_nisn: null, p_exam_id: null });
+        state.sessionSelected.clear();
         showMessage(n + ' sesi dihapus.', false);
         await loadLive();
     }, 'Reset Semua'));
     $('violationSearch').addEventListener('input', renderViolations);
     $('violationDate').addEventListener('change', renderViolations);
+    $('violationSubject').addEventListener('change', renderViolations);
+    $('checkAllViolations').addEventListener('change', e => {
+        filteredViolations().forEach(v => e.target.checked ? state.violationSelected.add(String(v.id)) : state.violationSelected.delete(String(v.id)));
+        renderViolations();
+    });
+    $('violationRows').addEventListener('change', e => {
+        if (!e.target.classList.contains('violation-check')) return;
+        e.target.checked ? state.violationSelected.add(e.target.value) : state.violationSelected.delete(e.target.value);
+        renderViolations();
+    });
     $('violationRows').addEventListener('click', e => {
         const b = e.target.closest('button[data-unblock]');
-        if (b) unblock(b.dataset.unblock);
+        if (!b) return;
+        const v = state.violations.find(x => x.student_nisn === b.dataset.unblock);
+        confirmUnblock([{ nisn: v.student_nisn, full_name: v.student_name }], loadViolations);
     });
     $('btnPrintViolations').addEventListener('click', printViolations);
-    $('btnClearViolations').addEventListener('click', () => confirmDialog('Hapus semua pelanggaran?', 'Seluruh log pelanggaran sekolah dihapus permanen. Cetak berita acara dulu jika perlu.', async () => {
+    const releaseNote = ' Siswa terblokir yang pelanggarannya habis akan aktif kembali. Cetak berita acara dulu jika perlu.';
+    $('btnDeleteViolations').addEventListener('click', () => {
+        const ids = selectedViolations().map(v => String(v.id));
+        confirmDialog('Hapus ' + ids.length + ' pelanggaran?', 'Catatan terpilih dihapus permanen.' + releaseNote, async () => {
+            const n = await rpc('guru_delete_violations', { p_ids: ids });
+            state.violationSelected.clear();
+            showMessage(n + ' catatan dihapus.', false);
+            await loadViolations();
+        }, 'Hapus');
+    });
+    $('btnClearViolations').addEventListener('click', () => confirmDialog('Hapus semua pelanggaran?', 'Seluruh log pelanggaran sekolah dihapus permanen.' + releaseNote, async () => {
         const n = await rpc('guru_clear_violations');
+        state.violationSelected.clear();
         showMessage(n + ' catatan dihapus.', false);
         await loadViolations();
     }, 'Hapus Semua'));
+
+    // Kop berita acara
+    $('kopLogoFile').addEventListener('change', async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try { showLogo(await readLogo(file)); }
+        catch (error) { console.error(error); showMessage('Gambar tidak bisa dibaca. Pakai PNG atau JPG.'); }
+    });
+    $('btnRemoveLogo').addEventListener('click', () => { $('kopLogoFile').value = ''; showLogo(''); });
+    $('letterheadForm').addEventListener('submit', e => {
+        e.preventDefault();
+        withButton($('btnSaveLetterhead'), async () => {
+            await rpc('guru_save_letterhead', {
+                p_department: $('kopDepartment').value, p_address: $('kopAddress').value, p_email: $('kopEmail').value,
+                p_website: $('kopWebsite').value, p_logo: state.logo
+            });
+            showMessage('Kop berita acara disimpan.', false);
+        });
+    });
 
     // Pengaturan
     $('settingsForm').addEventListener('submit', e => {
