@@ -530,6 +530,7 @@ async function selectAndStartExam(examId) {
         }
 
         const now = await getServerNow();
+        const checkedAt = Date.now();
 
         if (!session && Date.parse(exam.end_time) <= now) {
             showNotif('Waktu akses token ujian ini sudah ditutup.', 'error');
@@ -566,12 +567,11 @@ async function selectAndStartExam(examId) {
         isExamActive = true;
         aktifkanWakeLock();
 
-        // Heartbeat berikutnya setiap 60 detik.
-        if (sessionData.heartbeat_enabled) {
-            startHeartbeat();
-        }
+        startHeartbeat();
 
-        startTimer(remaining);
+        // Siswa baru mendapat durasi penuh. Yang melanjutkan tidak mendapat
+        // tambahan waktu dari lamanya sesi disimpan.
+        startTimer(session ? remaining - (Date.now() - checkedAt) / 1000 : remaining);
 
     } finally {
         isStartingExam = false;
@@ -816,7 +816,7 @@ async function recordSessionToSupabase(status = 'ONLINE') {
             }
         }
 
-        const { error } = await db
+        const { data: saved, error } = await db
             .from('exam_sessions')
             .upsert({
                 school_npsn: sessionData.npsn,
@@ -831,9 +831,14 @@ async function recordSessionToSupabase(status = 'ONLINE') {
                 last_seen: new Date().toISOString()
             }, {
                 onConflict: 'student_nisn,exam_id'
-            });
+            })
+            .select('created_at')
+            .maybeSingle();
 
         if (error) throw error;
+
+        // Penanda sesi ini. Sesi baru setelah direset punya created_at berbeda.
+        sessionData.session_created_at = saved?.created_at || '';
 
         return true;
 
@@ -843,36 +848,74 @@ async function recordSessionToSupabase(status = 'ONLINE') {
         return false;
     }
 }
+// Setiap 15 detik memeriksa apakah sesi masih ada, dan setiap 60 detik
+// memperbarui statusnya. Sesi tidak dibuat ulang: jika proktor meresetnya,
+// siswa dikeluarkan.
 function startHeartbeat() {
     if (sessionData.heartbeatInterval) {
         clearInterval(sessionData.heartbeatInterval);
     }
 
+    let ticks = 0;
+
     sessionData.heartbeatInterval = setInterval(async () => {
         if (!isExamActive) return;
 
-        if (!sessionData.heartbeat_enabled) {
-            clearInterval(sessionData.heartbeatInterval);
+        ticks += 1;
+        const examId = String(sessionData.exam_id);
+        const createdAt = sessionData.session_created_at;
+        const updating = sessionData.heartbeat_enabled && ticks % 4 === 0;
+        let query = db.from('exam_sessions');
+
+        if (updating) {
+            const isFullscreen =
+                !!document.fullscreenElement ||
+                !!document.webkitFullscreenElement;
+            const away = document.hidden || (!isIOS && !isFullscreen);
+
+            query = query.update({
+                status: away ? 'AWAY' : 'ONLINE',
+                last_seen: new Date().toISOString()
+            });
+        } else {
+            query = query.select('device_info');
+        }
+
+        query = query
+            .eq('school_npsn', sessionData.npsn)
+            .eq('student_nisn', sessionData.nisn)
+            .eq('exam_id', examId);
+        if (createdAt) query = query.eq('created_at', createdAt);
+        if (updating) query = query.select('device_info');
+
+        const { data, error } = await query;
+
+        // Gangguan koneksi atau sesi yang sudah ditutup bukan tanda reset.
+        if (error) {
+            console.error('Gagal memeriksa sesi:', error);
             return;
         }
 
-        const isVisible = !document.hidden;
-        const isFullscreen =
-            !!document.fullscreenElement ||
-            !!document.webkitFullscreenElement;
+        // Ujian bisa sudah selesai atau berganti selama menunggu jawaban.
+        if (!isExamActive || String(sessionData.exam_id) !== examId) return;
 
-        let status = 'ONLINE';
-
-        if (!isVisible || (!isIOS && !isFullscreen)) {
-            status = 'AWAY';
+        if (data.length === 0) {
+            handleSessionExpired(
+                'Sesi Anda direset oleh proktor. Silakan login kembali.',
+                'Sesi Direset'
+            );
+            return;
         }
 
-        await recordSessionToSupabase(status);
+        const device = String(data[0].device_info || '').match(/device_id=([^\s|]+)/i);
 
-    }, 60000);
+        if (!sessionData.allow_multi_device && device && device[1] !== getSmartExamDeviceId()) {
+            handleSessionExpired('Akun ini sedang digunakan pada perangkat lain.');
+        }
+    }, 15000);
 }
 
-function handleSessionExpired(message) {
+function handleSessionExpired(message, title = 'Akses Ditolak') {
     if (sessionData.heartbeatInterval) clearInterval(sessionData.heartbeatInterval);
     if (timerInterval) clearInterval(timerInterval);
     isExamActive = false;
@@ -880,7 +923,7 @@ function handleSessionExpired(message) {
     if (iframe) iframe.src = "about:blank";
 
     showSecurityModal({
-        title: "Akses Ditolak",
+        title,
         subtitle: "Sesi ujian dihentikan.",
         message: message,
         icon: "fa-ban"
