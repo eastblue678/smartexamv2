@@ -37,10 +37,27 @@
         .icon-btn:hover { background:#f1f5f9; color:#7c3aed; }
         .icon-btn.red:hover { background:#fff1f2; color:#e11d48; }
         @media print {
-            body * { visibility:hidden; }
-            #printArea, #printArea * { visibility:visible; }
-            #printArea { position:absolute; inset:0; padding:1.5rem; }
+            @page { size:A4; margin:20mm; }
+            body.printing { background:#fff; min-height:0; }
+            body.printing > *:not(#printArea) { display:none !important; }
+            body.printing > #printArea { display:block !important; }
         }
+        /* Berita acara */
+        .ba { font-family:"Times New Roman",Times,serif; color:#000; font-size:12pt; line-height:1.3; }
+        .ba-kop { display:flex; align-items:center; border-bottom:4px double #000; padding-bottom:10px; margin-bottom:20px; }
+        .ba-kop img { width:80px; max-height:95px; object-fit:contain; margin-right:15px; }
+        .ba-kop div { flex:1; text-align:center; }
+        .ba-kop h2 { font-size:12pt; font-weight:bold; }
+        .ba-kop h1 { font-size:16pt; font-weight:bold; }
+        .ba-kop p { font-size:11pt; margin-top:8px; }
+        .ba-kop p.kontak { font-size:10pt; }
+        .ba-judul { text-align:center; font-size:14pt; font-weight:bold; text-decoration:underline; margin:20px 0; }
+        .ba table { width:100%; border-collapse:collapse; margin-top:20px; }
+        .ba th, .ba td { border:1.5px solid #000; padding:6px 8px; font-size:10pt; color:#000; }
+        .ba th { text-align:center; text-transform:none; letter-spacing:0; font-weight:bold; }
+        .ba tr { break-inside:avoid; border:0; }
+        .ba .tengah { text-align:center; }
+        .ba-ttd { width:300px; margin:28px 0 0 auto; text-align:center; break-inside:avoid; }
     </style>
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-700">
@@ -141,6 +158,7 @@
                             <input id="studentSearch" type="search" placeholder="Cari Id, nama, kelas, atau ruang..." class="field pl-9 bg-white">
                         </div>
                         <div class="flex flex-wrap gap-2">
+                            <button type="button" id="btnUnblockStudents" class="ghost hidden"><i class="fas fa-lock-open"></i><span></span></button>
                             <button type="button" id="btnDeleteStudents" class="danger hidden"><i class="fas fa-trash"></i><span></span></button>
                             <button type="button" id="btnImport" class="ghost"><i class="fas fa-file-import"></i>Import Data</button>
                             <button type="button" id="btnAddStudent" class="primary"><i class="fas fa-user-plus"></i>Tambah Siswa</button>
@@ -210,13 +228,14 @@
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="pill bg-rose-50 text-rose-600 border border-rose-100"><span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>Realtime · <span id="liveUpdated">-</span></span>
                             <button type="button" id="btnLiveRefresh" class="ghost"><i class="fas fa-rotate"></i>Muat Ulang</button>
+                            <button type="button" id="btnResetSessions" class="danger hidden"><i class="fas fa-rotate-left"></i><span></span></button>
                             <button type="button" id="btnResetAllSessions" class="danger"><i class="fas fa-trash"></i>Reset Semua Sesi</button>
                         </div>
                     </div>
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="liveStats"></div>
                     <div class="card overflow-hidden"><div class="overflow-x-auto">
                         <table class="w-full">
-                            <thead class="bg-slate-50"><tr><th>Identitas Peserta</th><th>Mata Pelajaran</th><th>Status</th><th>Perangkat</th><th>Terakhir Terlihat</th><th class="text-right">Aksi</th></tr></thead>
+                            <thead class="bg-slate-50"><tr><th class="w-10"><input type="checkbox" id="checkAllSessions" aria-label="Pilih semua sesi"></th><th>Identitas Peserta</th><th>Mata Pelajaran</th><th>Status</th><th>Perangkat</th><th>Terakhir Terlihat</th><th class="text-right">Aksi</th></tr></thead>
                             <tbody id="liveRows"></tbody>
                         </table>
                     </div></div>
@@ -231,15 +250,17 @@
                                 <input id="violationSearch" type="search" placeholder="Cari nama, kelas, ruang, atau mapel..." class="field pl-9 bg-white">
                             </div>
                             <input id="violationDate" type="date" class="field bg-white w-auto">
+                            <select id="violationSubject" class="field bg-white w-auto" aria-label="Mata pelajaran"></select>
                         </div>
-                        <div class="flex gap-2">
-                            <button type="button" id="btnPrintViolations" class="ghost"><i class="fas fa-print"></i>Print Berita Acara</button>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" id="btnPrintViolations" class="ghost"><i class="fas fa-print"></i><span>Print Berita Acara</span></button>
+                            <button type="button" id="btnDeleteViolations" class="danger hidden"><i class="fas fa-trash"></i><span></span></button>
                             <button type="button" id="btnClearViolations" class="danger"><i class="fas fa-trash"></i>Hapus Semua</button>
                         </div>
                     </div>
                     <div class="card overflow-hidden"><div class="overflow-x-auto">
                         <table class="w-full">
-                            <thead class="bg-slate-50"><tr><th>Waktu</th><th>Identitas Siswa</th><th>Mata Pelajaran</th><th>Jenis Pelanggaran</th><th class="text-right">Aksi</th></tr></thead>
+                            <thead class="bg-slate-50"><tr><th class="w-10"><input type="checkbox" id="checkAllViolations" aria-label="Pilih semua pelanggaran"></th><th>Waktu</th><th>Identitas Siswa</th><th>Mata Pelajaran</th><th>Jenis Pelanggaran</th><th class="text-right">Aksi</th></tr></thead>
                             <tbody id="violationRows"></tbody>
                         </table>
                     </div></div>
@@ -275,6 +296,27 @@
                                 </div>
                                 <label class="flex items-start gap-3 text-sm"><input type="checkbox" id="setMultiDevice" class="mt-1 accent-purple-600"><span><b>Izinkan login di beberapa perangkat</b> <span id="multiDeviceLock" class="hidden pill bg-amber-100 text-amber-700"><i class="fas fa-lock"></i>Pro</span><br><span class="text-xs text-slate-500">Jika mati, akun siswa hanya bisa dipakai di satu perangkat sekaligus.</span></span></label>
                                 <button type="submit" id="btnSaveSettings" class="primary w-full"><i class="fas fa-floppy-disk"></i>Simpan Pengaturan</button>
+                            </form>
+                        </div>
+                        <div id="letterheadCard" class="card p-6 hidden">
+                            <h3 class="font-extrabold text-slate-800">Kop Berita Acara</h3>
+                            <p class="text-xs text-slate-500">Tampil di bagian atas berita acara. Bagian yang kosong tidak dicetak.</p>
+                            <form id="letterheadForm" class="space-y-4 mt-5">
+                                <div><label class="label" for="kopDepartment">Dinas / Yayasan</label><input id="kopDepartment" class="field" maxlength="150" placeholder="Misal: Dinas Pendidikan Kota Malang"></div>
+                                <div><label class="label" for="kopAddress">Alamat</label><input id="kopAddress" class="field" maxlength="250"></div>
+                                <div class="grid sm:grid-cols-2 gap-3">
+                                    <div><label class="label" for="kopEmail">Email</label><input id="kopEmail" type="email" class="field" maxlength="150"></div>
+                                    <div><label class="label" for="kopWebsite">Website</label><input id="kopWebsite" class="field" maxlength="150"></div>
+                                </div>
+                                <div>
+                                    <label class="label" for="kopLogoFile">Logo sekolah</label>
+                                    <div class="flex items-center gap-3">
+                                        <img id="kopLogo" alt="Logo sekolah" class="hidden w-14 h-14 object-contain rounded-lg border border-slate-200">
+                                        <input id="kopLogoFile" type="file" accept="image/png,image/jpeg,image/webp" class="text-xs min-w-0">
+                                        <button type="button" id="btnRemoveLogo" class="icon-btn red hidden" title="Hapus logo"><i class="fas fa-trash"></i></button>
+                                    </div>
+                                </div>
+                                <button type="submit" id="btnSaveLetterhead" class="primary w-full"><i class="fas fa-floppy-disk"></i>Simpan Kop</button>
                             </form>
                         </div>
                     </div>
@@ -378,6 +420,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/config.js"></script>
     <script src="js/guru-common.js"></script>
-    <script src="js/guru.js?v=3"></script>
+    <script src="js/guru.js?v=4"></script>
 </body>
 </html>
