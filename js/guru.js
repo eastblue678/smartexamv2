@@ -6,6 +6,8 @@
 const $ = id => document.getElementById(id);
 const TZ = 'Asia/Jakarta';
 const PAGE_SIZE = 10;
+const MONITOR_PAGE_SIZE = 20; // pantau langsung dan log pelanggaran
+const VIOLATION_LIMIT = 2000; // batas baris guru_list_violations
 
 // plan = paket terendah yang membuka menu; feature = kode di tabel plans.
 const PAGES = {
@@ -21,12 +23,20 @@ const PAGES = {
 const PLAN_STYLE = {
     free: 'bg-slate-100 text-slate-700 border-slate-200',
     plus: 'bg-sky-50 text-sky-700 border-sky-200',
-    pro: 'bg-indigo-50 text-indigo-700 border-indigo-200'
+    pro: 'bg-purple-50 text-purple-700 border-purple-200',
+    ultra: 'bg-pink-50 text-pink-700 border-pink-200'
+};
+
+// Paket berikutnya untuk ajakan upgrade. Paket tertinggi tidak punya.
+const NEXT_PLAN = {
+    free: ['Plus', 'Log pelanggaran, berita acara, dan kuota 300 siswa.'],
+    plus: ['Pro', 'Pantau langsung, foto siswa, dan jadwal tanpa batas.'],
+    pro: ['Ultra', 'Jumlah siswa tanpa batas dan impor 1.000 data sekaligus.']
 };
 
 // Warna kartu angka: [kartu, kotak ikon, label, angka]
 const TONE = {
-    indigo: ['border-indigo-200 bg-gradient-to-br from-white via-white to-indigo-50 text-indigo-600', 'bg-indigo-100 text-indigo-600', 'bg-indigo-50 text-indigo-700', 'text-slate-900'],
+    purple: ['border-purple-200 bg-gradient-to-br from-white via-white to-purple-50 text-purple-600', 'bg-purple-100 text-purple-600', 'bg-purple-50 text-purple-700', 'text-slate-900'],
     emerald: ['border-emerald-200 bg-gradient-to-br from-white via-white to-emerald-50 text-emerald-600', 'bg-emerald-100 text-emerald-700', 'bg-emerald-50 text-emerald-700', 'text-emerald-600'],
     amber: ['border-amber-200 bg-gradient-to-br from-white via-white to-amber-50 text-amber-600', 'bg-amber-100 text-amber-700', 'bg-amber-50 text-amber-700', 'text-amber-600'],
     rose: ['border-rose-200 bg-gradient-to-br from-white via-white to-rose-50 text-rose-600', 'bg-rose-100 text-rose-600', 'bg-rose-50 text-rose-700', 'text-rose-600']
@@ -34,7 +44,7 @@ const TONE = {
 
 // Ikon mapel, hanya hiasan. Yang tidak dikenali memakai ikon buku.
 const SUBJECT_ICONS = [
-    [/matem/i, 'icon-calculator bg-indigo-100 text-indigo-600'],
+    [/matem/i, 'icon-calculator bg-purple-100 text-purple-600'],
     [/\bipa\b|pengetahuan alam|fisika|kimia|biologi/i, 'icon-flask-conical bg-emerald-100 text-emerald-700'],
     [/\bips\b|pengetahuan sosial|geografi|sejarah|ekonomi/i, 'icon-globe bg-amber-100 text-amber-700'],
     [/bahasa|inggris|english/i, 'icon-languages bg-sky-100 text-sky-700'],
@@ -44,7 +54,7 @@ const SUBJECT_ICONS = [
     [/pancasila|ppkn|\bpkn\b/i, 'icon-landmark bg-red-100 text-red-600']
 ];
 function subjectTile(subject) {
-    const [icon, ...tone] = (SUBJECT_ICONS.find(([re]) => re.test(subject || ''))?.[1] || 'icon-book-open bg-indigo-100 text-indigo-600').split(' ');
+    const [icon, ...tone] = (SUBJECT_ICONS.find(([re]) => re.test(subject || ''))?.[1] || 'icon-book-open bg-purple-100 text-purple-600').split(' ');
     return '<span class="tile ' + tone.join(' ') + '"><i class="' + icon + '"></i></span>';
 }
 
@@ -52,9 +62,11 @@ const state = {
     account: null,
     page: 'dashboard',
     students: [], studentPage: 1, studentSelected: new Set(),
+    photos: new Map(), // nisn -> data URL, '' = tidak punya foto
+    newPhoto: undefined, // di form siswa: undefined = tidak diubah, null = dihapus
     exams: [], examPage: 1, examSelected: new Set(), examFilter: 'today',
-    sessions: [], sessionSelected: new Set(),
-    violations: [], violationSelected: new Set(),
+    sessions: [], livePage: 1, sessionSelected: new Set(),
+    violations: [], violationPage: 1, violationSelected: new Set(),
     logo: '',
     liveTimer: null
 };
@@ -112,7 +124,7 @@ async function rpc(name, args) {
 }
 
 function emptyRow(cols, text, icon = 'icon-inbox') {
-    return '<tr><td colspan="' + cols + '" class="c-empty py-12 text-center text-slate-600"><i class="' + icon + ' text-3xl mb-3 !block mx-auto w-fit text-indigo-300"></i><span class="text-sm">' + esc(text) + '</span></td></tr>';
+    return '<tr><td colspan="' + cols + '" class="c-empty py-12 text-center text-slate-600"><i class="' + icon + ' text-3xl mb-3 !block mx-auto w-fit text-purple-300"></i><span class="text-sm">' + esc(text) + '</span></td></tr>';
 }
 
 // Tombol di baris tabel: ikon saja di layar lebar, ikon dan tulisan di HP.
@@ -132,6 +144,9 @@ function renderPager(name, p) {
     $(name + 'Prev').disabled = p.current <= 1;
     $(name + 'Next').disabled = p.current >= p.pages;
 }
+
+// Data sekolah kadang sudah berisi "Ruang 01" atau "Kelas 9A", jadi kata depannya tidak diulang.
+const withPrefix = (prefix, value) => prefix + ' ' + (String(value || '').trim().replace(new RegExp('^' + prefix + '\\s+', 'i'), '') || '-');
 
 const targetLabel = target => String(target || '').trim().toUpperCase() === 'ALL' ? 'Semua siswa' : 'Kelas ' + target;
 
@@ -156,16 +171,16 @@ async function withButton(button, task) {
     finally { button.disabled = false; button.innerHTML = html; }
 }
 
-function paginate(rows, page) {
-    const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+function paginate(rows, page, size = PAGE_SIZE) {
+    const pages = Math.max(1, Math.ceil(rows.length / size));
     const current = Math.min(Math.max(1, page), pages);
-    const start = (current - 1) * PAGE_SIZE;
-    return { current, pages, start, slice: rows.slice(start, start + PAGE_SIZE) };
+    const start = (current - 1) * size;
+    return { current, pages, start, slice: rows.slice(start, start + size) };
 }
 
 function pageInfo(p, total, noun) {
     if (!total) return 'Tidak ada ' + noun;
-    return 'Menampilkan ' + (p.start + 1) + ' - ' + Math.min(p.start + PAGE_SIZE, total) + ' dari ' + total + ' ' + noun;
+    return 'Menampilkan ' + (p.start + 1) + ' - ' + (p.start + p.slice.length) + ' dari ' + total + ' ' + noun;
 }
 
 /* ---------- Routing akun ---------- */
@@ -213,9 +228,7 @@ async function route() {
 
 /* ---------- Kerangka: sidebar, header ---------- */
 
-function nextPlanName() {
-    return state.account.plan.code === 'free' ? 'Plus' : 'Pro';
-}
+const nextPlanName = () => NEXT_PLAN[state.account.plan.code]?.[0] || 'Ultra';
 
 function setupShell() {
     const { account } = state;
@@ -225,8 +238,9 @@ function setupShell() {
     $('planBadge').className = 'inline-flex items-center gap-2 rounded-full border shadow-sm px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide whitespace-nowrap ' + (PLAN_STYLE[plan.code] || PLAN_STYLE.free);
 
     const upgradeLink = waLink(['Halo Admin Smart Exam, kami ingin meningkatkan paket ke ' + nextPlanName() + '.', ...schoolLines(account)]);
-    $('upgradeCard').classList.toggle('hidden', plan.code === 'pro');
+    $('upgradeCard').classList.toggle('hidden', !NEXT_PLAN[plan.code]);
     $('upgradeTarget').textContent = nextPlanName();
+    $('upgradeText').textContent = NEXT_PLAN[plan.code]?.[1] || '';
     $('waUpgradeCard').href = upgradeLink;
 
     let lastGroup = null;
@@ -272,6 +286,7 @@ function switchPage(key) {
 
     clearInterval(state.liveTimer);
     state.liveTimer = null;
+    if (key === 'violations') setViolationDay(todayWib());
 
     ({ dashboard: loadOverview, students: loadStudents, exams: loadExams, live: loadLive,
        violations: loadViolations, settings: loadSettings })[key]?.();
@@ -320,12 +335,12 @@ function examStatus(exam) {
 
 function usageBar(label, used, max, icon) {
     const pct = max ? Math.min(100, Math.round(used / max * 100)) : 0;
-    const color = pct >= 90 ? 'bg-rose-500' : pct >= 70 ? 'bg-amber-500' : 'bg-gradient-to-r from-indigo-500 to-violet-500';
+    const color = pct >= 90 ? 'bg-rose-500' : pct >= 70 ? 'bg-amber-500' : 'bg-gradient-to-r from-violet-600 to-pink-500';
     return '<div class="rounded-2xl border border-slate-200 p-4"><div class="flex items-center gap-3">'
-        + '<span class="tile bg-indigo-50 text-indigo-600"><i class="' + icon + '"></i></span>'
+        + '<span class="tile bg-purple-50 text-purple-600"><i class="' + icon + '"></i></span>'
         + '<div class="min-w-0 flex-1"><p class="text-sm font-bold text-slate-900">' + esc(label) + '</p>'
         + '<p class="text-[13px] text-slate-500">' + esc(used) + ' / ' + (max ?? '∞') + '</p></div>'
-        + '<span class="text-sm font-bold text-indigo-600">' + (max ? pct + '%' : 'Tanpa batas') + '</span></div>'
+        + '<span class="text-sm font-bold text-purple-600">' + (max ? pct + '%' : 'Tanpa batas') + '</span></div>'
         + '<div class="h-2 rounded-full bg-slate-100 mt-3 overflow-hidden"><div class="h-full rounded-full ' + color + '" style="width:' + (max ? pct : 4) + '%"></div></div></div>';
 }
 
@@ -346,7 +361,7 @@ async function loadOverview() {
     }
 
     $('statCards').innerHTML = [
-        statCard('Ujian Berlangsung', o.exams_running, o.exams_today + ' jadwal hari ini', 'icon-clipboard-check', 'indigo'),
+        statCard('Ujian Berlangsung', o.exams_running, o.exams_today + ' jadwal hari ini', 'icon-clipboard-check', 'purple'),
         statCard('Siswa Online', o.online, 'aktif 3 menit terakhir', 'icon-wifi', 'emerald'),
         statCard('Pelanggaran', o.violations_today, 'tercatat hari ini', 'icon-triangle-alert', 'amber'),
         statCard('Terblokir', o.blocked, 'sesi diblokir sistem', 'icon-shield-x', 'rose')
@@ -359,7 +374,7 @@ async function loadOverview() {
             + '<span class="pill ' + tone + '">' + label + '</span></div>'
             + '<p class="text-[13px] text-slate-600 mt-0.5">Token ' + fmtTime(exam.start_time) + ' - ' + fmtTime(exam.end_time) + ' WIB</p>'
             + '<p class="text-[13px] text-slate-600">' + esc(targetLabel(exam.target_class)) + ' · ' + esc(exam.duration_minutes) + ' menit</p></div></div>';
-    }).join('') : '<div class="py-10 text-center text-slate-600 rounded-2xl border border-dashed border-slate-300"><i class="icon-calendar-x text-3xl mb-3 !block text-indigo-300"></i><span class="text-sm">Tidak ada ujian hari ini.</span></div>';
+    }).join('') : '<div class="py-10 text-center text-slate-600 rounded-2xl border border-dashed border-slate-300"><i class="icon-calendar-x text-3xl mb-3 !block text-purple-300"></i><span class="text-sm">Tidak ada ujian hari ini.</span></div>';
 
     $('activityList').innerHTML = o.activity.length ? o.activity.map(a => {
         const isViolation = a.kind === 'violation';
@@ -405,6 +420,27 @@ function filteredStudents() {
         .some(v => String(v || '').toLowerCase().includes(q)));
 }
 
+// Foto hanya untuk paket dengan fitur student_photo; selain itu avatar bawaan.
+function avatar(nisn, cls = '', src = state.photos.get(nisn)) {
+    return src ? '<img class="avatar ' + cls + '" src="' + esc(src) + '" alt="">'
+        : '<span class="avatar ' + cls + '"><i class="icon-user"></i></span>';
+}
+
+// Foto diambil per halaman yang sedang dibuka, lalu disimpan selama dashboard terbuka.
+async function loadPhotos(students) {
+    const missing = students.map(s => s.nisn).filter(nisn => !state.photos.has(nisn));
+    if (!missing.length || !hasFeature('student_photo')) return;
+    missing.forEach(nisn => state.photos.set(nisn, ''));
+    try {
+        const photos = await rpc('guru_student_photos', { p_nisns: missing });
+        Object.entries(photos || {}).forEach(([nisn, src]) => state.photos.set(nisn, src));
+        if (Object.keys(photos || {}).length) renderStudents();
+    } catch (error) {
+        console.error(error);
+        missing.forEach(nisn => state.photos.delete(nisn));
+    }
+}
+
 function renderStudents() {
     const rows = filteredStudents();
     const p = paginate(rows, state.studentPage);
@@ -414,8 +450,8 @@ function renderStudents() {
         const blocked = isBlocked(s);
         return '<tr>'
             + rowCheckbox('student-check', s.nisn, state.studentSelected.has(s.nisn), s.full_name)
-            + '<td class="c-info text-slate-700" data-label="ID Peserta"><div class="flex items-center gap-3"><span class="avatar"><i class="icon-user"></i></span><span class="font-medium">' + esc(s.nisn) + '</span></div></td>'
-            + '<td class="c-main"><p class="font-bold text-slate-900">' + esc(s.full_name) + '</p><p class="sub">Kelas ' + esc(s.class_name || '-') + ' · Ruang ' + esc(s.room_name || '-') + (s.grade_level ? ' · Tingkat ' + esc(s.grade_level) : '') + '</p></td>'
+            + '<td class="c-info text-slate-700" data-label="ID Peserta"><div class="flex items-center gap-3">' + avatar(s.nisn, 'max-xl:hidden') + '<span class="font-medium">' + esc(s.nisn) + '</span></div></td>'
+            + '<td class="c-main"><div class="flex items-center gap-3">' + avatar(s.nisn, 'xl:hidden') + '<div class="min-w-0"><p class="font-bold text-slate-900">' + esc(s.full_name) + '</p><p class="sub">' + esc(withPrefix('Kelas', s.class_name)) + ' · ' + esc(withPrefix('Ruang', s.room_name)) + '</p></div></div></td>'
             + '<td class="c-info text-slate-700' + (s.description ? '' : ' kosong') + '" data-label="Keterangan">' + esc(s.description || '-') + '</td>'
             + '<td class="c-status">' + (blocked ? '<span class="pill bg-rose-50 text-rose-700 border-rose-200"><i class="icon-ban text-sm"></i>Diblokir</span>'
                 : active ? '<span class="pill bg-emerald-50 text-emerald-700 border-emerald-200"><i class="icon-circle-check text-sm"></i>Aktif</span>' : '<span class="pill bg-slate-100 text-slate-700 border-slate-200"><i class="icon-user-x text-sm"></i>Nonaktif</span>') + '</td>'
@@ -427,8 +463,9 @@ function renderStudents() {
             + actionButton('data-student-del="' + esc(s.nisn) + '"', 'icon-trash-2', 'Hapus', s.full_name, 'red') + '</td></tr>';
     }).join('') : emptyRow(6, state.students.length ? 'Tidak ada siswa yang cocok.' : 'Belum ada data siswa. Klik Tambah Siswa atau Impor Excel.', 'icon-users');
 
-    $('studentInfo').textContent = pageInfo(p, rows.length, 'siswa') + ' · kuota ' + state.students.length + '/' + state.account.plan.max_students;
+    $('studentInfo').textContent = pageInfo(p, rows.length, 'siswa') + ' · kuota ' + state.students.length + (state.account.plan.max_students == null ? ' (tanpa batas)' : '/' + state.account.plan.max_students);
     renderPager('student', p);
+    loadPhotos(p.slice);
     $('checkAllStudents').checked = p.slice.length > 0 && p.slice.every(s => state.studentSelected.has(s.nisn));
     const n = state.studentSelected.size;
     $('btnDeleteStudents').classList.toggle('hidden', !n);
@@ -458,8 +495,31 @@ function openStudentModal(student) {
     $('stRoom').value = student?.room_name || '';
     $('stGrade').value = student?.grade_level || '';
     $('stDesc').value = student?.description || '';
+    $('stPhotoFile').value = '';
+    $('stPhotoBox').classList.toggle('hidden', !hasFeature('student_photo'));
+    showPhoto(undefined);
     openModal('studentModal');
     setTimeout(() => $(student ? 'stName' : 'stNisn').focus(), 50);
+}
+
+function showPhoto(photo) {
+    state.newPhoto = photo;
+    const src = photo === undefined ? state.photos.get($('stOldNisn').value) : photo;
+    $('stPhoto').innerHTML = avatar('', '!w-16 !h-16 !text-2xl', src || '');
+    $('btnRemovePhoto').classList.toggle('hidden', !src);
+}
+
+// Dipotong persegi di tengah dan diperkecil di browser sebelum dikirim.
+async function readPhoto(file) {
+    const image = await createImageBitmap(file);
+    const side = Math.min(image.width, image.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 200;
+    const draw = canvas.getContext('2d');
+    draw.fillStyle = '#fff';
+    draw.fillRect(0, 0, 200, 200);
+    draw.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 200, 200);
+    return canvas.toDataURL('image/jpeg', 0.82);
 }
 
 function parseImport(text) {
@@ -501,11 +561,11 @@ function renderExams() {
     const plan = state.account.plan;
     document.querySelectorAll('[data-exam-filter]').forEach(b => {
         const on = b.dataset.examFilter === state.examFilter;
-        b.className = 'flex-1 sm:flex-none px-3 min-h-[2.5rem] md:min-h-[2rem] rounded-lg whitespace-nowrap ' + (on ? 'bg-indigo-700 text-white' : 'text-slate-700 hover:bg-slate-100');
+        b.classList.toggle('on', on);
         b.setAttribute('aria-pressed', on);
     });
-    $('examQuota').textContent = 'Jadwal tersimpan ' + state.exams.length + ' / ' + (plan.max_exams ?? '∞')
-        + ' · maksimal ' + (plan.max_exams_per_day ?? '∞') + ' jadwal per hari (paket ' + plan.name + ')';
+    $('examQuota').textContent = 'Jadwal tersimpan ' + state.exams.length + (plan.max_exams == null ? '' : ' / ' + plan.max_exams)
+        + ' · ' + (plan.max_exams_per_day == null ? 'tanpa batas' : 'maksimal ' + plan.max_exams_per_day) + ' jadwal per hari (paket ' + plan.name + ')';
 
     const rows = filteredExams();
     const p = paginate(rows, state.examPage);
@@ -615,15 +675,19 @@ function renderLive() {
     };
     $('liveStats').innerHTML = mini('Online', count(s => s.status === 'ONLINE' && isFresh(s)), 'emerald', 'icon-wifi')
         + mini('Keluar layar', count(s => s.status === 'AWAY' && isFresh(s)), 'amber', 'icon-eye-off')
-        + mini('Selesai', count(s => s.status === 'FINISHED'), 'indigo', 'icon-circle-check')
+        + mini('Selesai', count(s => s.status === 'FINISHED'), 'purple', 'icon-circle-check')
         + mini('Diblokir', count(s => s.status === 'BLOCKED'), 'rose', 'icon-ban');
 
     const rows = filteredSessions();
     const selected = selectedSessions().length;
-    $('checkAllSessions').checked = rows.length > 0 && selected === rows.length;
+    const p = paginate(rows, state.livePage, MONITOR_PAGE_SIZE);
+    state.livePage = p.current;
+    $('liveInfo').textContent = pageInfo(p, rows.length, 'sesi');
+    renderPager('live', p);
+    $('checkAllSessions').checked = p.slice.length > 0 && p.slice.every(s => state.sessionSelected.has(sessionKey(s)));
     $('btnResetSessions').classList.toggle('hidden', !selected);
     $('btnResetSessions').querySelector('span').textContent = 'Reset Terpilih (' + selected + ')';
-    $('liveRows').innerHTML = rows.length ? rows.map(s => '<tr>'
+    $('liveRows').innerHTML = rows.length ? p.slice.map(s => '<tr>'
         + rowCheckbox('session-check', sessionKey(s), state.sessionSelected.has(sessionKey(s)), s.student_name)
         + '<td class="c-main"><p class="font-bold text-slate-900">' + esc(s.student_name) + '</p><p class="sub">' + esc(s.student_nisn) + ' · ' + esc(s.student_class || '-') + ' · ' + esc(s.room_name || '-') + '</p></td>'
         + '<td class="c-info text-slate-800" data-label="Mapel">' + esc(s.subject) + '</td>'
@@ -668,16 +732,45 @@ function filteredViolations() {
         && (!q || [v.student_name, v.student_nisn, v.student_class, v.student_room, v.subject, v.violation_type].some(x => String(x || '').toLowerCase().includes(q))));
 }
 
+// day: YYYY-MM-DD, atau '' untuk semua tanggal.
+function setViolationDay(day) {
+    $('violationDate').value = day;
+    state.violationPage = 1;
+}
+
+function violationEmptyRow() {
+    const day = $('violationDate').value;
+    if ($('violationSearch').value.trim() || $('violationSubject').value) return emptyRow(6, 'Tidak ada pelanggaran untuk filter ini.', 'icon-search');
+    // Daftar dari database hanya memuat catatan terbaru.
+    const oldest = state.violations.at(-1);
+    if (day && state.violations.length >= VIOLATION_LIMIT && day <= wibDate(oldest.created_at)) {
+        return emptyRow(6, 'Catatan tanggal ini tidak termuat. Hanya ' + VIOLATION_LIMIT + ' pelanggaran terbaru yang ditampilkan.', 'icon-calendar-x');
+    }
+    return '<tr><td colspan="6" class="c-empty !py-16 text-center"><i class="icon-shield-check text-5xl mb-3 !block mx-auto w-fit text-emerald-300"></i>'
+        + '<p class="text-base font-bold text-slate-700">' + (day ? 'Tidak ada pelanggaran pada tanggal ' + esc(day) : 'Belum ada pelanggaran tercatat') + '</p>'
+        + '<p class="text-sm text-slate-500 mt-1">Siswa terpantau aman dan tertib.</p></td></tr>';
+}
+
 const selectedViolations = () => filteredViolations().filter(v => state.violationSelected.has(String(v.id)));
 
 function renderViolations() {
     const rows = filteredViolations();
     const selected = selectedViolations().length;
-    $('checkAllViolations').checked = rows.length > 0 && selected === rows.length;
+    const p = paginate(rows, state.violationPage, MONITOR_PAGE_SIZE);
+    state.violationPage = p.current;
+    const day = $('violationDate').value;
+    document.querySelectorAll('[data-violation-filter]').forEach(b => {
+        const on = day === (b.dataset.violationFilter === 'today' ? todayWib() : '');
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on);
+    });
+    $('violationInfo').textContent = pageInfo(p, rows.length, 'pelanggaran');
+    renderPager('violation', p);
+    $('checkAllViolations').checked = p.slice.length > 0 && p.slice.every(v => state.violationSelected.has(String(v.id)));
     $('btnDeleteViolations').classList.toggle('hidden', !selected);
     $('btnDeleteViolations').querySelector('span').textContent = 'Hapus Terpilih (' + selected + ')';
     $('btnPrintViolations').querySelector('span').textContent = 'Cetak Berita Acara' + (selected ? ' (' + selected + ')' : '');
-    $('violationRows').innerHTML = rows.length ? rows.map(v => '<tr>'
+    $('violationRows').innerHTML = rows.length ? p.slice.map(v => '<tr>'
         + rowCheckbox('violation-check', v.id, state.violationSelected.has(String(v.id)), 'pelanggaran ' + v.student_name)
         + '<td class="c-info" data-label="Waktu"><div><p class="baris font-semibold text-slate-800"><i class="icon-clock"></i>' + fmtTime(v.created_at) + ' WIB</p><p class="sub whitespace-nowrap">' + fmtDay(v.created_at) + '</p></div></td>'
         + '<td class="c-main"><p class="font-bold text-slate-900">' + esc(v.student_name) + '</p><p class="sub">' + esc(v.student_nisn) + ' · ' + esc(v.student_class || '-') + ' · ' + esc(v.student_room || '-') + '</p></td>'
@@ -685,10 +778,10 @@ function renderViolations() {
         + '<td class="c-info" data-label="Pelanggaran"><div class="flex flex-wrap items-center gap-x-2 gap-y-1"><span class="pill bg-rose-50 text-rose-700 uppercase !whitespace-normal">' + esc(v.violation_type) + '</span> '
         + (v.action_taken === 'BLOCKED' ? '<span class="pill bg-rose-600 text-white"><i class="icon-ban text-sm"></i>Diblokir</span>' : '<span class="pill bg-amber-50 text-amber-800 border-amber-200">Peringatan</span>') + '</div></td>'
         + '<td class="c-act">' + (v.action_taken === 'BLOCKED' ? actionButton('data-unblock="' + esc(v.student_nisn) + '"', 'icon-lock-open', 'Buka blokir', v.student_name, 'wide') : '') + '</td></tr>').join('')
-        : emptyRow(6, state.violations.length ? 'Tidak ada pelanggaran untuk filter ini.' : 'Belum ada pelanggaran tercatat.', 'icon-shield-check');
+        : violationEmptyRow();
 }
 
-// Mencetak baris yang dicentang. Jika tidak ada, semua baris yang sedang tampil.
+// Mencetak baris yang dicentang. Jika tidak ada, semua baris sesuai filter (termasuk halaman lain).
 // Judul halaman dipakai browser sebagai nama file saat "Simpan sebagai PDF".
 async function printViolations() {
     const selected = selectedViolations();
@@ -742,11 +835,12 @@ async function loadSettings() {
     const { account } = state;
     const plan = account.plan;
     const rows = [
-        ['Sekolah', account.school_name], ['NPSN', account.npsn], ['Admin', account.operator_name],
-        ['Paket', plan.name + (account.plan_expires_at && plan.code !== 'free' ? ' (sampai ' + new Date(new Date(account.plan_expires_at) - 1).toLocaleDateString('id-ID', { dateStyle: 'long', timeZone: TZ }) + ')' : '')],
-        ['Login', account.npsn + ' + password']
+        ['Sekolah', account.school_name, 'icon-school'], ['NPSN', account.npsn, 'icon-hash'], ['Admin', account.operator_name, 'icon-user'],
+        ['Paket', plan.name + (account.plan_expires_at && plan.code !== 'free' ? ' (sampai ' + new Date(new Date(account.plan_expires_at) - 1).toLocaleDateString('id-ID', { dateStyle: 'long', timeZone: TZ }) + ')' : ''), 'icon-crown'],
+        ['Login', account.npsn + ' + password', 'icon-key-round']
     ];
-    $('profileList').innerHTML = rows.map(([k, v]) => '<dt class="text-slate-600">' + k + '</dt><dd class="col-span-2 font-semibold text-slate-900">' + esc(v) + '</dd>').join('');
+    $('profileList').innerHTML = rows.map(([k, v, icon]) => '<div class="flex items-center gap-3 py-3 border-b border-slate-100 last:border-0"><span class="tile sm bg-purple-50 text-purple-600"><i class="' + icon + '"></i></span>'
+        + '<div class="min-w-0"><dt class="text-[13px] text-slate-500">' + k + '</dt><dd class="text-sm font-bold text-slate-800">' + esc(v) + '</dd></div></div>').join('');
     $('waProfile').href = waLink(['Halo Admin Smart Exam, kami ingin mengubah data / password akun.', ...schoolLines(account)]);
 
     const canEdit = hasFeature('exam_settings');
@@ -756,7 +850,7 @@ async function loadSettings() {
     [...$('settingsForm').elements].forEach(el => el.disabled = !canEdit);
     $('setMultiDevice').disabled = !canEdit || !canMulti;
     $('btnSaveSettings').innerHTML = canEdit ? '<i class="icon-save"></i>Simpan Pengaturan' : '<i class="icon-lock"></i>Tersedia di paket Plus';
-    $('btnSaveSettings').className = (canEdit ? 'primary' : 'ghost') + ' w-full';
+    $('btnSaveSettings').className = (canEdit ? 'primary' : 'ghost') + ' w-full mt-auto';
     $('btnSaveSettings').disabled = false;
     $('btnSaveSettings').dataset.locked = canEdit ? '' : '1';
 
@@ -771,25 +865,18 @@ async function loadSettings() {
     } catch (error) {
         showMessage(friendlyError(error));
     }
-    await loadLetterhead();
 }
 
-// Formulir hanya tampil jika datanya terbaca, supaya kop lama tidak tertimpa isian kosong.
-async function loadLetterhead() {
-    $('letterheadCard').classList.add('hidden');
-    if (!hasFeature('violations')) return;
-    try {
-        const kop = await rpc('guru_get_letterhead');
-        $('kopDepartment').value = kop.education_department || '';
-        $('kopAddress').value = kop.address || '';
-        $('kopEmail').value = kop.email || '';
-        $('kopWebsite').value = kop.website || '';
-        $('kopLogoFile').value = '';
-        showLogo(kop.logo_url || '');
-        $('letterheadCard').classList.remove('hidden');
-    } catch (error) {
-        console.error(error);
-    }
+// Formulir hanya dibuka jika datanya terbaca, supaya kop lama tidak tertimpa isian kosong.
+async function openLetterhead() {
+    const kop = await rpc('guru_get_letterhead');
+    $('kopDepartment').value = kop.education_department || '';
+    $('kopAddress').value = kop.address || '';
+    $('kopEmail').value = kop.email || '';
+    $('kopWebsite').value = kop.website || '';
+    $('kopLogoFile').value = '';
+    showLogo(kop.logo_url || '');
+    openModal('letterheadModal');
 }
 
 function showLogo(src) {
@@ -891,19 +978,33 @@ function bindEvents() {
         }, 'Hapus');
     });
     $('btnAddStudent').addEventListener('click', () => {
-        if (state.students.length >= state.account.plan.max_students) {
+        const { max_students: quota } = state.account.plan;
+        if (quota != null && state.students.length >= quota) {
             return openUpgrade({ label: 'Kuota siswa lebih besar', plan: nextPlanName() });
         }
         openStudentModal(null);
     });
+    $('stPhotoFile').addEventListener('change', async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try { showPhoto(await readPhoto(file)); }
+        catch (error) { console.error(error); showMessage('Gambar tidak bisa dibaca. Pakai PNG atau JPG.'); }
+    });
+    $('btnRemovePhoto').addEventListener('click', () => { $('stPhotoFile').value = ''; showPhoto(null); });
     $('studentForm').addEventListener('submit', e => {
         e.preventDefault();
+        const nisn = $('stNisn').value.trim();
         withButton($('btnSaveStudent'), async () => {
             await rpc('guru_save_student', {
-                p_old_nisn: $('stOldNisn').value || null, p_nisn: $('stNisn').value.trim(), p_full_name: $('stName').value.trim(),
+                p_old_nisn: $('stOldNisn').value || null, p_nisn: nisn, p_full_name: $('stName').value.trim(),
                 p_class: $('stClass').value.trim().toUpperCase(), p_room: $('stRoom').value.trim(), p_grade: $('stGrade').value.trim(),
                 p_description: $('stDesc').value.trim().toUpperCase()
             });
+            // Data sudah tersimpan: jika fotonya gagal, "Simpan" berikutnya mengubah siswa yang sama.
+            state.photos.delete($('stOldNisn').value);
+            $('stOldNisn').value = nisn;
+            if (state.newPhoto !== undefined) await rpc('guru_save_student_photo', { p_nisn: nisn, p_photo: state.newPhoto });
+            state.photos.delete(nisn);
             closeModal($('studentModal'));
             showMessage('Data siswa disimpan.', false);
             await loadStudents();
@@ -911,12 +1012,15 @@ function bindEvents() {
     });
 
     // Import
+    const importLimit = () => state.account.plan.max_import ?? 100;
     const grades = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
     $('importGrade').append(...grades.map(g => new Option('Kelas ' + g, g)), new Option('Universitas', 'University'));
     $('btnImport').addEventListener('click', () => {
-        if (!hasFeature('import_students')) return openUpgrade({ label: 'Import data siswa', plan: 'Plus' });
+        const { plan } = state.account;
         $('importForm').reset();
         $('importPreview').textContent = '';
+        $('importLimit').textContent = 'Paket ' + plan.name + ': maksimal ' + importLimit() + ' siswa sekali impor'
+            + (plan.max_students == null ? '.' : ', sisa kuota ' + Math.max(0, plan.max_students - state.students.length) + ' siswa baru.');
         openModal('importModal');
     });
     $('importText').addEventListener('input', () => {
@@ -928,6 +1032,7 @@ function bindEvents() {
         e.preventDefault();
         const rows = parseImport($('importText').value).map(r => ({ ...r, class_name: r.class_name.toUpperCase(), description: r.description.toUpperCase() }));
         if (!rows.length) return showMessage('Tidak ada baris yang terbaca.');
+        if (rows.length > importLimit()) return showMessage(rows.length + ' baris terbaca. Paket ' + state.account.plan.name + ' maksimal ' + importLimit() + ' siswa sekali impor.');
         withButton($('btnSaveImport'), async () => {
             const r = await rpc('guru_import_students', { p_rows: rows, p_grade: $('importGrade').value });
             closeModal($('importModal'));
@@ -999,7 +1104,9 @@ function bindEvents() {
     });
 
     // Pantau langsung & pelanggaran
-    $('liveSearch').addEventListener('input', renderLive);
+    $('liveSearch').addEventListener('input', () => { state.livePage = 1; renderLive(); });
+    $('livePrev').addEventListener('click', () => { state.livePage--; renderLive(); });
+    $('liveNext').addEventListener('click', () => { state.livePage++; renderLive(); });
     $('btnLiveRefresh').addEventListener('click', async () => {
         const icon = $('btnLiveRefresh').querySelector('i');
         icon.classList.add('animate-spin');
@@ -1007,7 +1114,7 @@ function bindEvents() {
         icon.classList.remove('animate-spin');
     });
     $('checkAllSessions').addEventListener('change', e => {
-        filteredSessions().forEach(s => e.target.checked ? state.sessionSelected.add(sessionKey(s)) : state.sessionSelected.delete(sessionKey(s)));
+        paginate(filteredSessions(), state.livePage, MONITOR_PAGE_SIZE).slice.forEach(s => e.target.checked ? state.sessionSelected.add(sessionKey(s)) : state.sessionSelected.delete(sessionKey(s)));
         renderLive();
     });
     $('liveRows').addEventListener('change', e => {
@@ -1046,11 +1153,16 @@ function bindEvents() {
         showMessage(n + ' sesi dihapus.', false);
         await loadLive();
     }, 'Reset Semua'));
-    $('violationSearch').addEventListener('input', renderViolations);
-    $('violationDate').addEventListener('change', renderViolations);
-    $('violationSubject').addEventListener('change', renderViolations);
+    [['violationSearch', 'input'], ['violationDate', 'change'], ['violationSubject', 'change']].forEach(([id, type]) =>
+        $(id).addEventListener(type, () => { state.violationPage = 1; renderViolations(); }));
+    document.querySelectorAll('[data-violation-filter]').forEach(b => b.addEventListener('click', () => {
+        setViolationDay(b.dataset.violationFilter === 'today' ? todayWib() : '');
+        renderViolations();
+    }));
+    $('violationPrev').addEventListener('click', () => { state.violationPage--; renderViolations(); });
+    $('violationNext').addEventListener('click', () => { state.violationPage++; renderViolations(); });
     $('checkAllViolations').addEventListener('change', e => {
-        filteredViolations().forEach(v => e.target.checked ? state.violationSelected.add(String(v.id)) : state.violationSelected.delete(String(v.id)));
+        paginate(filteredViolations(), state.violationPage, MONITOR_PAGE_SIZE).slice.forEach(v => e.target.checked ? state.violationSelected.add(String(v.id)) : state.violationSelected.delete(String(v.id)));
         renderViolations();
     });
     $('violationRows').addEventListener('change', e => {
@@ -1075,7 +1187,7 @@ function bindEvents() {
             await loadViolations();
         }, 'Hapus');
     });
-    $('btnClearViolations').addEventListener('click', () => confirmDialog('Hapus semua pelanggaran?', 'Seluruh log pelanggaran sekolah dihapus permanen.' + releaseNote, async () => {
+    $('btnClearViolations').addEventListener('click', () => confirmDialog('Hapus semua pelanggaran?', 'Seluruh log pelanggaran sekolah dari semua tanggal dihapus permanen, bukan hanya yang sedang tampil.' + releaseNote, async () => {
         const n = await rpc('guru_clear_violations');
         state.violationSelected.clear();
         showMessage(n + ' catatan dihapus.', false);
@@ -1083,6 +1195,7 @@ function bindEvents() {
     }, 'Hapus Semua'));
 
     // Kop berita acara
+    $('btnLetterhead').addEventListener('click', () => withButton($('btnLetterhead'), openLetterhead));
     $('kopLogoFile').addEventListener('change', async e => {
         const file = e.target.files[0];
         if (!file) return;
@@ -1097,6 +1210,7 @@ function bindEvents() {
                 p_department: $('kopDepartment').value, p_address: $('kopAddress').value, p_email: $('kopEmail').value,
                 p_website: $('kopWebsite').value, p_logo: state.logo
             });
+            closeModal($('letterheadModal'));
             showMessage('Kop berita acara disimpan.', false);
         });
     });

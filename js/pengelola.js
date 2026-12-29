@@ -7,8 +7,8 @@ const ownerDb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_
     auth: { storageKey: 'smartexam-pengelola' }
 });
 
-const PLAN_NAME = { free: 'Free', plus: 'Plus', pro: 'Pro' };
-const PLAN_STYLE = { free: 'bg-slate-200 text-slate-700', plus: 'bg-sky-100 text-sky-700', pro: 'bg-amber-100 text-amber-700' };
+const PLAN_NAME = { free: 'Free', plus: 'Plus', pro: 'Pro', ultra: 'Ultra' };
+const PLAN_STYLE = { free: 'bg-slate-200 text-slate-700', plus: 'bg-sky-100 text-sky-700', pro: 'bg-amber-100 text-amber-700', ultra: 'bg-pink-100 text-pink-700' };
 const CYCLE_NAME = { monthly: 'Bulanan', yearly: 'Tahunan' };
 
 let schools = [];
