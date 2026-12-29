@@ -9,20 +9,44 @@ const PAGE_SIZE = 10;
 
 // plan = paket terendah yang membuka menu; feature = kode di tabel plans.
 const PAGES = {
-    dashboard: { label: 'Dashboard', icon: 'fa-gauge', subtitle: 'Ringkasan ujian dan siswa sekolah Anda.' },
-    students: { label: 'Data Siswa', icon: 'fa-users', subtitle: 'Kelola data peserta ujian dan informasi kelas.' },
-    exams: { label: 'Jadwal Ujian', icon: 'fa-calendar-days', subtitle: 'Atur jadwal, mata pelajaran, dan token ujian.' },
-    live: { label: 'Pantau Langsung', icon: 'fa-tower-broadcast', feature: 'live_monitor', plan: 'Pro', group: 'Fitur Lanjutan', subtitle: 'Pantau status siswa yang sedang ujian.' },
-    violations: { label: 'Log Pelanggaran', icon: 'fa-triangle-exclamation', feature: 'violations', plan: 'Plus', group: 'Fitur Lanjutan', subtitle: 'Pantau indikasi kecurangan dan cetak berita acara.' },
-    settings: { label: 'Pengaturan', icon: 'fa-sliders', group: 'Fitur Lanjutan', subtitle: 'Profil sekolah dan keamanan ujian.' },
-    reports: { label: 'Laporan', icon: 'fa-file-lines', feature: 'reports', plan: 'Pro', group: 'Fitur Lanjutan', soon: true }
+    dashboard: { label: 'Dashboard', icon: 'icon-layout-dashboard', subtitle: 'Ringkasan ujian dan siswa sekolah Anda.' },
+    students: { label: 'Data Siswa', icon: 'icon-users', subtitle: 'Kelola data peserta ujian dan informasi kelas.' },
+    exams: { label: 'Jadwal Ujian', icon: 'icon-calendar-days', subtitle: 'Atur jadwal, mata pelajaran, dan token ujian.' },
+    live: { label: 'Pantau Langsung', icon: 'icon-radio-tower', feature: 'live_monitor', plan: 'Pro', group: 'Fitur Lanjutan', subtitle: 'Pantau status siswa yang sedang ujian.' },
+    violations: { label: 'Log Pelanggaran', icon: 'icon-triangle-alert', feature: 'violations', plan: 'Plus', group: 'Fitur Lanjutan', subtitle: 'Pantau indikasi kecurangan dan cetak berita acara.' },
+    settings: { label: 'Pengaturan', icon: 'icon-settings', group: 'Fitur Lanjutan', subtitle: 'Profil sekolah dan keamanan ujian.' },
+    reports: { label: 'Laporan', icon: 'icon-file-text', feature: 'reports', plan: 'Pro', group: 'Fitur Lanjutan', soon: true }
 };
 
 const PLAN_STYLE = {
-    free: 'bg-slate-200 text-slate-700',
-    plus: 'bg-sky-100 text-sky-700',
-    pro: 'bg-amber-100 text-amber-700'
+    free: 'bg-slate-100 text-slate-700 border-slate-200',
+    plus: 'bg-sky-50 text-sky-700 border-sky-200',
+    pro: 'bg-indigo-50 text-indigo-700 border-indigo-200'
 };
+
+// Warna kartu angka: [kartu, kotak ikon, label, angka]
+const TONE = {
+    indigo: ['border-indigo-200 bg-gradient-to-br from-white via-white to-indigo-50 text-indigo-600', 'bg-indigo-100 text-indigo-600', 'bg-indigo-50 text-indigo-700', 'text-slate-900'],
+    emerald: ['border-emerald-200 bg-gradient-to-br from-white via-white to-emerald-50 text-emerald-600', 'bg-emerald-100 text-emerald-700', 'bg-emerald-50 text-emerald-700', 'text-emerald-600'],
+    amber: ['border-amber-200 bg-gradient-to-br from-white via-white to-amber-50 text-amber-600', 'bg-amber-100 text-amber-700', 'bg-amber-50 text-amber-700', 'text-amber-600'],
+    rose: ['border-rose-200 bg-gradient-to-br from-white via-white to-rose-50 text-rose-600', 'bg-rose-100 text-rose-600', 'bg-rose-50 text-rose-700', 'text-rose-600']
+};
+
+// Ikon mapel, hanya hiasan. Yang tidak dikenali memakai ikon buku.
+const SUBJECT_ICONS = [
+    [/matem/i, 'icon-calculator bg-indigo-100 text-indigo-600'],
+    [/\bipa\b|pengetahuan alam|fisika|kimia|biologi/i, 'icon-flask-conical bg-emerald-100 text-emerald-700'],
+    [/\bips\b|pengetahuan sosial|geografi|sejarah|ekonomi/i, 'icon-globe bg-amber-100 text-amber-700'],
+    [/bahasa|inggris|english/i, 'icon-languages bg-sky-100 text-sky-700'],
+    [/pjok|olahraga|jasmani/i, 'icon-dumbbell bg-rose-100 text-rose-600'],
+    [/informatika|komputer|\btik\b/i, 'icon-monitor bg-violet-100 text-violet-600'],
+    [/seni|prakarya/i, 'icon-palette bg-pink-100 text-pink-600'],
+    [/pancasila|ppkn|\bpkn\b/i, 'icon-landmark bg-red-100 text-red-600']
+];
+function subjectTile(subject) {
+    const [icon, ...tone] = (SUBJECT_ICONS.find(([re]) => re.test(subject || ''))?.[1] || 'icon-book-open bg-indigo-100 text-indigo-600').split(' ');
+    return '<span class="tile ' + tone.join(' ') + '"><i class="' + icon + '"></i></span>';
+}
 
 const state = {
     account: null,
@@ -63,7 +87,7 @@ let messageTimer = null;
 function showMessage(text, isError = true) {
     const el = $('message');
     const icon = document.createElement('i');
-    icon.className = 'mr-2 fas ' + (isError ? 'fa-circle-exclamation' : 'fa-circle-check');
+    icon.className = 'mr-2 ' + (isError ? 'icon-circle-alert' : 'icon-circle-check');
     el.replaceChildren(icon, text);
     el.classList.remove('hidden', 'bg-rose-600', 'bg-emerald-700');
     el.classList.add(isError ? 'bg-rose-600' : 'bg-emerald-700');
@@ -87,15 +111,15 @@ async function rpc(name, args) {
     return data;
 }
 
-function emptyRow(cols, text, icon = 'fa-inbox') {
-    return '<tr><td colspan="' + cols + '" class="c-empty py-12 text-center text-slate-600"><i class="fas ' + icon + ' text-2xl mb-3 block text-slate-400"></i><span class="text-sm">' + esc(text) + '</span></td></tr>';
+function emptyRow(cols, text, icon = 'icon-inbox') {
+    return '<tr><td colspan="' + cols + '" class="c-empty py-12 text-center text-slate-600"><i class="' + icon + ' text-3xl mb-3 !block mx-auto w-fit text-indigo-300"></i><span class="text-sm">' + esc(text) + '</span></td></tr>';
 }
 
 // Tombol di baris tabel: ikon saja di layar lebar, ikon dan tulisan di HP.
-// kind: '' biasa, 'red' menghapus data, 'wide' selalu bertulisan.
+// kind: warna (blue, amber, green, gray, red) dan 'wide' = selalu bertulisan.
 function actionButton(attrs, icon, label, who, kind = '') {
-    return '<button type="button" class="icon-btn ' + kind + '" ' + attrs + ' title="' + label + '" aria-label="' + label + ': ' + esc(who) + '">'
-        + '<i class="fas ' + icon + '"></i><span class="act-text">' + label + '</span></button>';
+    return '<button type="button" class="act-btn ' + kind + '" ' + attrs + ' title="' + label + '" aria-label="' + label + ': ' + esc(who) + '">'
+        + '<i class="' + icon + '"></i><span class="act-text">' + label + '</span></button>';
 }
 
 function rowCheckbox(cls, value, checked, who) {
@@ -126,7 +150,7 @@ function confirmDialog(title, text, action, okLabel = 'Ya, lanjutkan') {
 async function withButton(button, task) {
     const html = button.innerHTML;
     button.disabled = true;
-    button.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Memproses...';
+    button.innerHTML = '<i class="icon-loader-circle animate-spin"></i> Memproses...';
     try { return await task(); }
     catch (error) { console.error(error); showMessage(friendlyError(error)); }
     finally { button.disabled = false; button.innerHTML = html; }
@@ -197,8 +221,8 @@ function setupShell() {
     const { account } = state;
     const plan = account.plan;
     $('sideSchool').textContent = account.school_name;
-    $('planBadge').textContent = 'Paket ' + plan.name;
-    $('planBadge').className = 'pill ' + (PLAN_STYLE[plan.code] || PLAN_STYLE.free);
+    $('planBadge').innerHTML = '<i class="icon-crown text-sm"></i>Paket ' + esc(plan.name);
+    $('planBadge').className = 'inline-flex items-center gap-2 rounded-full border shadow-sm px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide whitespace-nowrap ' + (PLAN_STYLE[plan.code] || PLAN_STYLE.free);
 
     const upgradeLink = waLink(['Halo Admin Smart Exam, kami ingin meningkatkan paket ke ' + nextPlanName() + '.', ...schoolLines(account)]);
     $('upgradeCard').classList.toggle('hidden', plan.code === 'pro');
@@ -221,8 +245,8 @@ function setupShell() {
         button.dataset.page = key;
         button.title = item.label;
         button.className = 'menu-item' + (locked ? ' locked' : '');
-        button.innerHTML = '<i class="fas ' + item.icon + ' menu-icon"></i><span class="side-text flex-1">' + esc(item.label) + '</span>'
-            + (locked ? '<i class="side-text fas fa-lock text-xs"></i>' : item.soon ? '<span class="side-text pill bg-slate-100 text-slate-600">Segera</span>' : '');
+        button.innerHTML = '<i class="' + item.icon + ' menu-icon"></i><span class="side-text flex-1">' + esc(item.label) + '</span>'
+            + (locked ? '<i class="side-text icon-lock text-xs"></i>' : item.soon ? '<span class="side-text pill bg-slate-100 text-slate-600">Segera</span>' : '');
         button.addEventListener('click', () => {
             if (locked) return openUpgrade(item);
             if (item.soon) return showMessage(item.label + ' sedang dikerjakan.', false);
@@ -277,29 +301,32 @@ function setCollapsed(collapsed) {
 /* ---------- Dashboard ---------- */
 
 function statCard(label, value, note, icon, tone) {
-    return '<div class="card p-4 md:p-5"><div class="flex items-start justify-between gap-2">'
-        + '<span class="text-sm font-semibold text-slate-700">' + esc(label) + '</span>'
-        + '<span class="hidden sm:flex w-9 h-9 shrink-0 rounded-lg items-center justify-center ' + tone + '"><i class="fas ' + icon + '"></i></span></div>'
-        + '<div class="text-3xl font-extrabold text-slate-900 mt-1 tabular-nums">' + esc(value) + '</div>'
-        + '<p class="text-[13px] text-slate-600 mt-1">' + esc(note) + '</p></div>';
+    const [card, tile, tag, number] = TONE[tone];
+    return '<div class="stat ' + card + '"><div class="flex items-center justify-between gap-2">'
+        + '<span class="tile ' + tile + '"><i class="' + icon + '"></i></span>'
+        + '<span class="tag hidden sm:inline-flex ' + tag + '">' + esc(label) + '</span></div>'
+        + '<div class="text-3xl font-black tracking-tight mt-3 ' + number + '">' + esc(value) + '</div>'
+        + '<p class="text-[13px] text-slate-600 mt-1"><b class="sm:hidden block text-slate-800">' + esc(label) + '</b>' + esc(note) + '</p>'
+        + '<i class="ghost-icon ' + icon + '" aria-hidden="true"></i></div>';
 }
 
 function examStatus(exam) {
     const now = Date.now();
-    if (now < Date.parse(exam.start_time)) return ['Akan Datang', 'bg-sky-50 text-sky-700'];
-    if (now <= Date.parse(exam.end_time)) return ['Berlangsung', 'bg-emerald-50 text-emerald-700'];
+    if (now < Date.parse(exam.start_time)) return ['Akan Datang', 'bg-sky-50 text-sky-700 border-sky-200'];
+    if (now <= Date.parse(exam.end_time)) return ['Berlangsung', 'bg-emerald-700 text-white'];
     // Token tidak bisa dipakai lagi, tetapi siswa yang sudah masuk bisa masih mengerjakan.
-    return ['Token Ditutup', 'bg-slate-100 text-slate-700'];
+    return ['Token Ditutup', 'bg-rose-50 text-rose-700 border-rose-200'];
 }
 
 function usageBar(label, used, max, icon) {
     const pct = max ? Math.min(100, Math.round(used / max * 100)) : 0;
-    const color = pct >= 90 ? 'bg-rose-500' : pct >= 70 ? 'bg-amber-500' : 'bg-violet-600';
-    return '<div><div class="flex items-baseline justify-between gap-3">'
-        + '<p class="text-sm font-semibold text-slate-700"><i class="fas ' + icon + ' text-slate-500 mr-2"></i>' + esc(label) + '</p>'
-        + '<p class="text-sm font-bold text-slate-900 tabular-nums">' + esc(used) + ' / ' + (max ?? '∞') + '</p></div>'
-        + '<div class="h-2 rounded-full bg-slate-100 mt-2 overflow-hidden"><div class="h-full rounded-full ' + color + '" style="width:' + (max ? pct : 4) + '%"></div></div>'
-        + '<p class="text-[13px] text-slate-600 mt-1.5">' + (max ? pct + '% terpakai' : 'Tanpa batas') + '</p></div>';
+    const color = pct >= 90 ? 'bg-rose-500' : pct >= 70 ? 'bg-amber-500' : 'bg-gradient-to-r from-indigo-500 to-violet-500';
+    return '<div class="rounded-2xl border border-slate-200 p-4"><div class="flex items-center gap-3">'
+        + '<span class="tile bg-indigo-50 text-indigo-600"><i class="' + icon + '"></i></span>'
+        + '<div class="min-w-0 flex-1"><p class="text-sm font-bold text-slate-900">' + esc(label) + '</p>'
+        + '<p class="text-[13px] text-slate-500">' + esc(used) + ' / ' + (max ?? '∞') + '</p></div>'
+        + '<span class="text-sm font-bold text-indigo-600">' + (max ? pct + '%' : 'Tanpa batas') + '</span></div>'
+        + '<div class="h-2 rounded-full bg-slate-100 mt-3 overflow-hidden"><div class="h-full rounded-full ' + color + '" style="width:' + (max ? pct : 4) + '%"></div></div></div>';
 }
 
 async function loadOverview() {
@@ -307,7 +334,7 @@ async function loadOverview() {
     const plan = account.plan;
     if (!$('statCards').innerHTML) {
         $('statCards').innerHTML = '<div class="card h-32 animate-pulse"></div>'.repeat(4);
-        $('todayList').innerHTML = $('activityList').innerHTML = '<p class="py-8 text-center text-sm text-slate-600"><i class="fas fa-circle-notch fa-spin mr-2"></i>Memuat...</p>';
+        $('todayList').innerHTML = $('activityList').innerHTML = '<p class="py-8 text-center text-sm text-slate-600"><i class="icon-loader-circle animate-spin mr-2"></i>Memuat...</p>';
     }
     let o;
     try {
@@ -319,51 +346,51 @@ async function loadOverview() {
     }
 
     $('statCards').innerHTML = [
-        statCard('Ujian Berlangsung', o.exams_running, o.exams_today + ' jadwal hari ini', 'fa-clipboard-check', 'bg-violet-50 text-violet-600'),
-        statCard('Siswa Online', o.online, 'aktif 3 menit terakhir', 'fa-wifi', 'bg-emerald-50 text-emerald-600'),
-        statCard('Pelanggaran', o.violations_today, 'tercatat hari ini', 'fa-triangle-exclamation', 'bg-amber-50 text-amber-600'),
-        statCard('Terblokir', o.blocked, 'sesi diblokir sistem', 'fa-shield-halved', 'bg-rose-50 text-rose-700')
+        statCard('Ujian Berlangsung', o.exams_running, o.exams_today + ' jadwal hari ini', 'icon-clipboard-check', 'indigo'),
+        statCard('Siswa Online', o.online, 'aktif 3 menit terakhir', 'icon-wifi', 'emerald'),
+        statCard('Pelanggaran', o.violations_today, 'tercatat hari ini', 'icon-triangle-alert', 'amber'),
+        statCard('Terblokir', o.blocked, 'sesi diblokir sistem', 'icon-shield-x', 'rose')
     ].join('');
 
     $('todayList').innerHTML = o.today.length ? o.today.map(exam => {
         const [label, tone] = examStatus(exam);
-        return '<div class="flex items-start justify-between gap-3 py-3">'
-            + '<div class="min-w-0"><p class="font-bold text-slate-900">' + esc(exam.subject) + '</p>'
-            + '<p class="text-sm text-slate-700 mt-0.5">Token ' + fmtTime(exam.start_time) + ' - ' + fmtTime(exam.end_time) + ' WIB</p>'
-            + '<p class="text-sm text-slate-600">' + esc(targetLabel(exam.target_class)) + ' · ' + esc(exam.duration_minutes) + ' menit</p></div>'
-            + '<span class="pill ' + tone + '">' + label + '</span></div>';
-    }).join('') : '<div class="py-10 text-center text-slate-600"><i class="fas fa-calendar-xmark text-2xl mb-3 block text-slate-400"></i><span class="text-sm">Tidak ada ujian hari ini.</span></div>';
+        return '<div class="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3">' + subjectTile(exam.subject)
+            + '<div class="min-w-0 flex-1"><div class="flex items-start justify-between gap-2"><p class="font-bold text-slate-900">' + esc(exam.subject) + '</p>'
+            + '<span class="pill ' + tone + '">' + label + '</span></div>'
+            + '<p class="text-[13px] text-slate-600 mt-0.5">Token ' + fmtTime(exam.start_time) + ' - ' + fmtTime(exam.end_time) + ' WIB</p>'
+            + '<p class="text-[13px] text-slate-600">' + esc(targetLabel(exam.target_class)) + ' · ' + esc(exam.duration_minutes) + ' menit</p></div></div>';
+    }).join('') : '<div class="py-10 text-center text-slate-600 rounded-2xl border border-dashed border-slate-300"><i class="icon-calendar-x text-3xl mb-3 !block text-indigo-300"></i><span class="text-sm">Tidak ada ujian hari ini.</span></div>';
 
     $('activityList').innerHTML = o.activity.length ? o.activity.map(a => {
         const isViolation = a.kind === 'violation';
-        const icon = isViolation ? (a.status === 'BLOCKED' ? 'fa-ban text-rose-500 bg-rose-50' : 'fa-triangle-exclamation text-amber-500 bg-amber-50')
-            : a.status === 'FINISHED' ? 'fa-flag-checkered text-emerald-600 bg-emerald-50' : 'fa-user-check text-violet-600 bg-violet-50';
+        const icon = isViolation ? (a.status === 'BLOCKED' ? 'icon-ban text-rose-600 bg-rose-100' : 'icon-triangle-alert text-amber-700 bg-amber-100')
+            : a.status === 'FINISHED' ? 'icon-circle-check text-emerald-700 bg-emerald-100' : 'icon-user-check text-violet-600 bg-violet-100';
         const text = isViolation ? esc(a.name) + ': ' + esc(a.detail)
             : esc(a.name) + ' ' + ({ ONLINE: 'sedang ujian', AWAY: 'meninggalkan layar', FINISHED: 'selesai ujian', BLOCKED: 'diblokir' }[a.status] || esc(a.status));
         const [cls, ...rest] = icon.split(' ');
-        return '<div class="flex gap-3"><div class="w-8 h-8 shrink-0 rounded-lg flex items-center justify-center ' + rest.join(' ') + '"><i class="fas ' + cls + ' text-xs"></i></div>'
-            + '<div class="min-w-0"><p class="text-sm font-semibold text-slate-800">' + text + '</p><p class="text-[13px] text-slate-600">' + esc(a.subject || '') + ' · ' + timeAgo(a.at) + '</p></div></div>';
+        return '<div class="flex items-start gap-3"><span class="tile sm ' + rest.join(' ') + '"><i class="' + cls + '"></i></span>'
+            + '<div class="min-w-0"><p class="text-sm font-semibold text-slate-800">' + text + '</p><p class="text-[13px] text-slate-500">' + esc(a.subject || '') + ' · ' + timeAgo(a.at) + '</p></div></div>';
     }).join('') : '<p class="text-sm text-slate-600 py-6 text-center">Belum ada aktivitas.</p>';
 
     $('planPeriod').textContent = account.plan_expires_at && plan.code !== 'free'
         ? 'Paket ' + plan.name + ' aktif sampai ' + new Date(new Date(account.plan_expires_at) - 1).toLocaleDateString('id-ID', { dateStyle: 'long', timeZone: TZ })
         : 'Paket ' + plan.name;
     $('usageList').innerHTML = [
-        usageBar('Data Siswa', o.students, plan.max_students, 'fa-database'),
-        usageBar('Jadwal Tersimpan', o.exams, plan.max_exams, 'fa-calendar-days'),
-        usageBar('Jadwal Hari Ini', o.exams_today === '-' ? 0 : o.exams_today, plan.max_exams_per_day, 'fa-calendar-day')
+        usageBar('Data Siswa', o.students, plan.max_students, 'icon-database'),
+        usageBar('Jadwal Tersimpan', o.exams, plan.max_exams, 'icon-calendar-days'),
+        usageBar('Jadwal Hari Ini', o.exams_today === '-' ? 0 : o.exams_today, plan.max_exams_per_day, 'icon-calendar-check')
     ].join('');
 }
 
 /* ---------- Data siswa ---------- */
 
 async function loadStudents() {
-    $('studentRows').innerHTML = emptyRow(6, 'Memuat data siswa...', 'fa-circle-notch fa-spin');
+    $('studentRows').innerHTML = emptyRow(6, 'Memuat data siswa...', 'icon-loader-circle animate-spin');
     try {
         state.students = await rpc('guru_list_students');
     } catch (error) {
         state.students = [];
-        $('studentRows').innerHTML = emptyRow(6, friendlyError(error), 'fa-database');
+        $('studentRows').innerHTML = emptyRow(6, friendlyError(error), 'icon-database');
         return;
     }
     state.studentSelected.clear();
@@ -387,18 +414,18 @@ function renderStudents() {
         const blocked = isBlocked(s);
         return '<tr>'
             + rowCheckbox('student-check', s.nisn, state.studentSelected.has(s.nisn), s.full_name)
-            + '<td class="c-info tabular-nums text-slate-700" data-label="ID Peserta">' + esc(s.nisn) + '</td>'
+            + '<td class="c-info text-slate-700" data-label="ID Peserta"><div class="flex items-center gap-3"><span class="avatar"><i class="icon-user"></i></span><span class="font-medium">' + esc(s.nisn) + '</span></div></td>'
             + '<td class="c-main"><p class="font-bold text-slate-900">' + esc(s.full_name) + '</p><p class="sub">Kelas ' + esc(s.class_name || '-') + ' · Ruang ' + esc(s.room_name || '-') + (s.grade_level ? ' · Tingkat ' + esc(s.grade_level) : '') + '</p></td>'
             + '<td class="c-info text-slate-700' + (s.description ? '' : ' kosong') + '" data-label="Keterangan">' + esc(s.description || '-') + '</td>'
-            + '<td class="c-status">' + (blocked ? '<span class="pill bg-rose-50 text-rose-700"><i class="fas fa-ban"></i>Diblokir</span>'
-                : active ? '<span class="pill bg-emerald-50 text-emerald-700">Aktif</span>' : '<span class="pill bg-slate-100 text-slate-700">Nonaktif</span>') + '</td>'
+            + '<td class="c-status">' + (blocked ? '<span class="pill bg-rose-50 text-rose-700 border-rose-200"><i class="icon-ban text-sm"></i>Diblokir</span>'
+                : active ? '<span class="pill bg-emerald-50 text-emerald-700 border-emerald-200"><i class="icon-circle-check text-sm"></i>Aktif</span>' : '<span class="pill bg-slate-100 text-slate-700 border-slate-200"><i class="icon-user-x text-sm"></i>Nonaktif</span>') + '</td>'
             + '<td class="c-act">'
-            + (blocked ? actionButton('data-unblock="' + esc(s.nisn) + '"', 'fa-lock-open', 'Buka blokir', s.full_name, 'wide')
-                : active ? actionButton('data-student-off="' + esc(s.nisn) + '"', 'fa-user-slash', 'Nonaktifkan', s.full_name)
-                      : actionButton('data-student-on="' + esc(s.nisn) + '"', 'fa-user-check', 'Aktifkan', s.full_name))
-            + actionButton('data-student-edit="' + esc(s.nisn) + '"', 'fa-pen', 'Edit', s.full_name)
-            + actionButton('data-student-del="' + esc(s.nisn) + '"', 'fa-trash', 'Hapus', s.full_name, 'red') + '</td></tr>';
-    }).join('') : emptyRow(6, state.students.length ? 'Tidak ada siswa yang cocok.' : 'Belum ada data siswa. Klik Tambah Siswa atau Impor Excel.', 'fa-users');
+            + (blocked ? actionButton('data-unblock="' + esc(s.nisn) + '"', 'icon-lock-open', 'Buka blokir', s.full_name, 'wide')
+                : active ? actionButton('data-student-off="' + esc(s.nisn) + '"', 'icon-user-x', 'Nonaktifkan', s.full_name, 'gray')
+                      : actionButton('data-student-on="' + esc(s.nisn) + '"', 'icon-user-check', 'Aktifkan', s.full_name, 'green'))
+            + actionButton('data-student-edit="' + esc(s.nisn) + '"', 'icon-square-pen', 'Edit', s.full_name, 'amber')
+            + actionButton('data-student-del="' + esc(s.nisn) + '"', 'icon-trash-2', 'Hapus', s.full_name, 'red') + '</td></tr>';
+    }).join('') : emptyRow(6, state.students.length ? 'Tidak ada siswa yang cocok.' : 'Belum ada data siswa. Klik Tambah Siswa atau Impor Excel.', 'icon-users');
 
     $('studentInfo').textContent = pageInfo(p, rows.length, 'siswa') + ' · kuota ' + state.students.length + '/' + state.account.plan.max_students;
     renderPager('student', p);
@@ -447,12 +474,12 @@ function parseImport(text) {
 /* ---------- Jadwal ujian ---------- */
 
 async function loadExams() {
-    $('examRows').innerHTML = emptyRow(7, 'Memuat jadwal...', 'fa-circle-notch fa-spin');
+    $('examRows').innerHTML = emptyRow(7, 'Memuat jadwal...', 'icon-loader-circle animate-spin');
     try {
         state.exams = await rpc('guru_list_exams');
     } catch (error) {
         state.exams = [];
-        $('examRows').innerHTML = emptyRow(7, friendlyError(error), 'fa-database');
+        $('examRows').innerHTML = emptyRow(7, friendlyError(error), 'icon-database');
         return;
     }
     state.examSelected.clear();
@@ -474,7 +501,7 @@ function renderExams() {
     const plan = state.account.plan;
     document.querySelectorAll('[data-exam-filter]').forEach(b => {
         const on = b.dataset.examFilter === state.examFilter;
-        b.className = 'flex-1 sm:flex-none px-3 min-h-[2.5rem] md:min-h-[2rem] rounded-lg whitespace-nowrap ' + (on ? 'bg-violet-700 text-white' : 'text-slate-700 hover:bg-slate-100');
+        b.className = 'flex-1 sm:flex-none px-3 min-h-[2.5rem] md:min-h-[2rem] rounded-lg whitespace-nowrap ' + (on ? 'bg-indigo-700 text-white' : 'text-slate-700 hover:bg-slate-100');
         b.setAttribute('aria-pressed', on);
     });
     $('examQuota').textContent = 'Jadwal tersimpan ' + state.exams.length + ' / ' + (plan.max_exams ?? '∞')
@@ -487,17 +514,17 @@ function renderExams() {
         const [label, tone] = examStatus(e);
         return '<tr>'
             + rowCheckbox('exam-check', e.exam_id, state.examSelected.has(e.exam_id), e.subject)
-            + '<td class="c-main"><p class="font-bold text-slate-900">' + esc(e.subject) + '</p><p class="sub">' + esc(targetLabel(e.target_class)) + '</p></td>'
-            + '<td class="c-info" data-label="Token dibuka"><div><p class="font-semibold text-slate-800">' + fmtDay(e.start_time) + '</p><p class="sub">' + fmtTime(e.start_time) + ' - ' + fmtTime(e.end_time) + ' WIB</p></div></td>'
-            + '<td class="c-info whitespace-nowrap" data-label="Durasi">' + esc(e.duration_minutes) + ' menit</td>'
-            + '<td class="c-info" data-label="Token"><dl class="token"><dt>Masuk</dt><dd>' + esc(e.entry_token) + '</dd><dt>Keluar</dt><dd>' + esc(e.exit_token) + '</dd></dl></td>'
+            + '<td class="c-main"><p class="font-bold text-slate-900">' + esc(e.subject) + '</p><div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1"><span class="chip-kelas">' + esc(targetLabel(e.target_class)) + '</span>'
+            + '<a class="link-soal" href="' + esc(/^https?:\/\//i.test(e.exam_link) ? e.exam_link : '#') + '" target="_blank" rel="noopener" aria-label="Link soal: ' + esc(e.subject) + '"><i class="icon-external-link"></i>Link Soal</a></div></td>'
+            + '<td class="c-info" data-label="Token dibuka"><div><p class="baris font-semibold text-slate-800"><i class="icon-calendar"></i>' + fmtDay(e.start_time) + '</p><p class="baris sub mt-1"><i class="icon-clock"></i>' + fmtTime(e.start_time) + ' - ' + fmtTime(e.end_time) + ' WIB</p></div></td>'
+            + '<td class="c-info whitespace-nowrap" data-label="Durasi"><div><span class="chip"><i class="icon-timer text-slate-500"></i>' + esc(e.duration_minutes) + ' menit</span></div></td>'
+            + '<td class="c-info" data-label="Token"><div class="token"><div class="in">MASUK: ' + esc(e.entry_token) + '</div><div class="out">KELUAR: ' + esc(e.exit_token) + '</div></div></td>'
             + '<td class="c-status"><span class="pill ' + tone + '">' + label + '</span></td>'
             + '<td class="c-act">'
-            + '<a class="icon-btn" href="' + esc(/^https?:\/\//i.test(e.exam_link) ? e.exam_link : '#') + '" target="_blank" rel="noopener" title="Buka soal" aria-label="Buka soal: ' + esc(e.subject) + '"><i class="fas fa-up-right-from-square"></i><span class="act-text">Buka soal</span></a>'
-            + actionButton('data-exam-copy="' + esc(e.exam_id) + '"', 'fa-copy', 'Duplikat', e.subject)
-            + actionButton('data-exam-edit="' + esc(e.exam_id) + '"', 'fa-pen', 'Edit', e.subject)
-            + actionButton('data-exam-del="' + esc(e.exam_id) + '"', 'fa-trash', 'Hapus', e.subject, 'red') + '</td></tr>';
-    }).join('') : emptyRow(7, state.exams.length ? 'Tidak ada jadwal untuk filter ini.' : 'Belum ada jadwal. Klik Buat Jadwal.', 'fa-calendar-xmark');
+            + actionButton('data-exam-copy="' + esc(e.exam_id) + '"', 'icon-copy', 'Duplikat', e.subject, 'blue')
+            + actionButton('data-exam-edit="' + esc(e.exam_id) + '"', 'icon-square-pen', 'Edit', e.subject, 'amber')
+            + actionButton('data-exam-del="' + esc(e.exam_id) + '"', 'icon-trash-2', 'Hapus', e.subject, 'red') + '</td></tr>';
+    }).join('') : emptyRow(7, state.exams.length ? 'Tidak ada jadwal untuk filter ini.' : 'Belum ada jadwal. Klik Buat Jadwal.', 'icon-calendar-x');
 
     $('examInfo').textContent = pageInfo(p, rows.length, 'jadwal');
     renderPager('exam', p);
@@ -546,12 +573,12 @@ function confirmUnblock(list, reload) {
 const isFresh = s => Date.now() - Date.parse(s.last_seen) < 3 * 60000;
 
 async function loadLive() {
-    if (!state.sessions.length) $('liveRows').innerHTML = emptyRow(7, 'Memuat sesi...', 'fa-circle-notch fa-spin');
+    if (!state.sessions.length) $('liveRows').innerHTML = emptyRow(7, 'Memuat sesi...', 'icon-loader-circle animate-spin');
     try {
         state.sessions = await rpc('guru_list_sessions');
         $('liveUpdated').textContent = fmtDate(Date.now(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     } catch (error) {
-        $('liveRows').innerHTML = emptyRow(7, friendlyError(error), 'fa-database');
+        $('liveRows').innerHTML = emptyRow(7, friendlyError(error), 'icon-database');
         return;
     }
     renderLive();
@@ -560,11 +587,11 @@ async function loadLive() {
 }
 
 function sessionBadge(s) {
-    if (s.status === 'BLOCKED') return '<span class="pill bg-rose-50 text-rose-700"><i class="fas fa-ban"></i>Diblokir</span>';
-    if (s.status === 'FINISHED') return '<span class="pill bg-slate-100 text-slate-700"><i class="fas fa-flag-checkered"></i>Selesai</span>';
-    if (!isFresh(s)) return '<span class="pill bg-slate-100 text-slate-700"><i class="fas fa-plug-circle-xmark"></i>Terputus</span>';
-    if (s.status === 'AWAY') return '<span class="pill bg-amber-50 text-amber-800"><i class="fas fa-eye-slash"></i>Keluar layar</span>';
-    return '<span class="pill bg-emerald-50 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Online</span>';
+    if (s.status === 'BLOCKED') return '<span class="pill bg-rose-50 text-rose-700 border-rose-200"><i class="icon-ban text-sm"></i>Diblokir</span>';
+    if (s.status === 'FINISHED') return '<span class="pill bg-emerald-50 text-emerald-700 border-emerald-200"><i class="icon-circle-check text-sm"></i>Selesai</span>';
+    if (!isFresh(s)) return '<span class="pill bg-slate-100 text-slate-700 border-slate-200"><i class="icon-wifi-off text-sm"></i>Terputus</span>';
+    if (s.status === 'AWAY') return '<span class="pill bg-amber-50 text-amber-800 border-amber-200"><i class="icon-eye-off text-sm"></i>Keluar layar</span>';
+    return '<span class="pill bg-emerald-700 text-white"><span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>Online</span>';
 }
 
 const sessionKey = s => s.student_nisn + '|' + s.exam_id;
@@ -580,11 +607,16 @@ const selectedSessions = () => filteredSessions().filter(s => state.sessionSelec
 function renderLive() {
     const all = state.sessions;
     const count = fn => all.filter(fn).length;
-    const mini = (label, value, tone) => '<div class="px-2 py-3 sm:px-5 sm:py-4 text-center sm:text-left"><p class="text-2xl font-extrabold tabular-nums ' + tone + '">' + value + '</p><p class="text-xs sm:text-sm font-semibold text-slate-700 leading-tight">' + label + '</p></div>';
-    $('liveStats').innerHTML = mini('Online', count(s => s.status === 'ONLINE' && isFresh(s)), 'text-emerald-700')
-        + mini('Keluar layar', count(s => s.status === 'AWAY' && isFresh(s)), 'text-amber-700')
-        + mini('Selesai', count(s => s.status === 'FINISHED'), 'text-slate-700')
-        + mini('Diblokir', count(s => s.status === 'BLOCKED'), 'text-rose-700');
+    const mini = (label, value, tone, icon) => {
+        const [card, tile, , number] = TONE[tone];
+        return '<div class="stat !p-2.5 md:!p-4 ' + card + '"><div class="flex items-center gap-3"><span class="tile !hidden md:!inline-flex ' + tile + '"><i class="' + icon + '"></i></span>'
+            + '<div class="w-full text-center md:text-left"><p class="text-2xl font-black tracking-tight ' + number + '">' + value + '</p><p class="text-xs md:text-[13px] font-medium text-slate-600 leading-tight">' + label + '</p></div></div>'
+            + '<i class="ghost-icon !hidden md:!inline-block ' + icon + '" aria-hidden="true"></i></div>';
+    };
+    $('liveStats').innerHTML = mini('Online', count(s => s.status === 'ONLINE' && isFresh(s)), 'emerald', 'icon-wifi')
+        + mini('Keluar layar', count(s => s.status === 'AWAY' && isFresh(s)), 'amber', 'icon-eye-off')
+        + mini('Selesai', count(s => s.status === 'FINISHED'), 'indigo', 'icon-circle-check')
+        + mini('Diblokir', count(s => s.status === 'BLOCKED'), 'rose', 'icon-ban');
 
     const rows = filteredSessions();
     const selected = selectedSessions().length;
@@ -596,23 +628,23 @@ function renderLive() {
         + '<td class="c-main"><p class="font-bold text-slate-900">' + esc(s.student_name) + '</p><p class="sub">' + esc(s.student_nisn) + ' · ' + esc(s.student_class || '-') + ' · ' + esc(s.room_name || '-') + '</p></td>'
         + '<td class="c-info text-slate-800" data-label="Mapel">' + esc(s.subject) + '</td>'
         + '<td class="c-status">' + sessionBadge(s) + '</td>'
-        + '<td class="c-info text-slate-600" data-label="Perangkat">' + esc(s.device || '-') + '</td>'
+        + '<td class="c-info text-slate-600" data-label="Perangkat"><div class="baris"><i class="icon-smartphone"></i>' + esc(s.device || '-') + '</div></td>'
         + '<td class="c-info text-slate-600 whitespace-nowrap" data-label="Terlihat">' + timeAgo(s.last_seen) + '</td>'
         + '<td class="c-act">'
-        + (s.status === 'BLOCKED' ? actionButton('data-unblock="' + esc(s.student_nisn) + '"', 'fa-lock-open', 'Buka blokir', s.student_name, 'wide') : '')
-        + actionButton('data-session-reset="' + esc(s.student_nisn) + '" data-exam="' + esc(s.exam_id) + '"', 'fa-rotate-left', 'Reset sesi', s.student_name, 'red') + '</td></tr>').join('')
-        : emptyRow(7, all.length ? 'Tidak ada sesi yang cocok.' : 'Belum ada siswa yang masuk ujian.', 'fa-tower-broadcast');
+        + (s.status === 'BLOCKED' ? actionButton('data-unblock="' + esc(s.student_nisn) + '"', 'icon-lock-open', 'Buka blokir', s.student_name, 'wide') : '')
+        + actionButton('data-session-reset="' + esc(s.student_nisn) + '" data-exam="' + esc(s.exam_id) + '"', 'icon-rotate-ccw', 'Reset', s.student_name, 'red wide') + '</td></tr>').join('')
+        : emptyRow(7, all.length ? 'Tidak ada sesi yang cocok.' : 'Belum ada siswa yang masuk ujian.', 'icon-radio-tower');
 }
 
 /* ---------- Log pelanggaran ---------- */
 
 async function loadViolations() {
-    $('violationRows').innerHTML = emptyRow(6, 'Memuat log...', 'fa-circle-notch fa-spin');
+    $('violationRows').innerHTML = emptyRow(6, 'Memuat log...', 'icon-loader-circle animate-spin');
     try {
         state.violations = await rpc('guru_list_violations');
     } catch (error) {
         state.violations = [];
-        $('violationRows').innerHTML = emptyRow(6, friendlyError(error), 'fa-database');
+        $('violationRows').innerHTML = emptyRow(6, friendlyError(error), 'icon-database');
         return;
     }
     fillSubjectOptions();
@@ -647,13 +679,13 @@ function renderViolations() {
     $('btnPrintViolations').querySelector('span').textContent = 'Cetak Berita Acara' + (selected ? ' (' + selected + ')' : '');
     $('violationRows').innerHTML = rows.length ? rows.map(v => '<tr>'
         + rowCheckbox('violation-check', v.id, state.violationSelected.has(String(v.id)), 'pelanggaran ' + v.student_name)
-        + '<td class="c-info" data-label="Waktu"><div><p class="font-semibold text-slate-800">' + fmtTime(v.created_at) + ' WIB</p><p class="sub">' + fmtDay(v.created_at) + '</p></div></td>'
+        + '<td class="c-info" data-label="Waktu"><div><p class="baris font-semibold text-slate-800"><i class="icon-clock"></i>' + fmtTime(v.created_at) + ' WIB</p><p class="sub whitespace-nowrap">' + fmtDay(v.created_at) + '</p></div></td>'
         + '<td class="c-main"><p class="font-bold text-slate-900">' + esc(v.student_name) + '</p><p class="sub">' + esc(v.student_nisn) + ' · ' + esc(v.student_class || '-') + ' · ' + esc(v.student_room || '-') + '</p></td>'
         + '<td class="c-info text-slate-800" data-label="Mapel">' + esc(v.subject) + '</td>'
-        + '<td class="c-info" data-label="Pelanggaran"><div class="flex flex-wrap items-center gap-x-2 gap-y-1"><span class="font-semibold text-slate-800">' + esc(v.violation_type) + '</span> '
-        + (v.action_taken === 'BLOCKED' ? '<span class="pill bg-rose-50 text-rose-700">Diblokir</span>' : '<span class="pill bg-amber-50 text-amber-800">Peringatan</span>') + '</div></td>'
-        + '<td class="c-act">' + (v.action_taken === 'BLOCKED' ? actionButton('data-unblock="' + esc(v.student_nisn) + '"', 'fa-lock-open', 'Buka blokir', v.student_name, 'wide') : '') + '</td></tr>').join('')
-        : emptyRow(6, state.violations.length ? 'Tidak ada pelanggaran untuk filter ini.' : 'Belum ada pelanggaran tercatat.', 'fa-shield-halved');
+        + '<td class="c-info" data-label="Pelanggaran"><div class="flex flex-wrap items-center gap-x-2 gap-y-1"><span class="pill bg-rose-50 text-rose-700 uppercase !whitespace-normal">' + esc(v.violation_type) + '</span> '
+        + (v.action_taken === 'BLOCKED' ? '<span class="pill bg-rose-600 text-white"><i class="icon-ban text-sm"></i>Diblokir</span>' : '<span class="pill bg-amber-50 text-amber-800 border-amber-200">Peringatan</span>') + '</div></td>'
+        + '<td class="c-act">' + (v.action_taken === 'BLOCKED' ? actionButton('data-unblock="' + esc(v.student_nisn) + '"', 'icon-lock-open', 'Buka blokir', v.student_name, 'wide') : '') + '</td></tr>').join('')
+        : emptyRow(6, state.violations.length ? 'Tidak ada pelanggaran untuk filter ini.' : 'Belum ada pelanggaran tercatat.', 'icon-shield-check');
 }
 
 // Mencetak baris yang dicentang. Jika tidak ada, semua baris yang sedang tampil.
@@ -723,7 +755,7 @@ async function loadSettings() {
     $('multiDeviceLock').classList.toggle('hidden', canMulti);
     [...$('settingsForm').elements].forEach(el => el.disabled = !canEdit);
     $('setMultiDevice').disabled = !canEdit || !canMulti;
-    $('btnSaveSettings').innerHTML = canEdit ? '<i class="fas fa-floppy-disk"></i>Simpan Pengaturan' : '<i class="fas fa-lock"></i>Tersedia di paket Plus';
+    $('btnSaveSettings').innerHTML = canEdit ? '<i class="icon-save"></i>Simpan Pengaturan' : '<i class="icon-lock"></i>Tersedia di paket Plus';
     $('btnSaveSettings').className = (canEdit ? 'primary' : 'ghost') + ' w-full';
     $('btnSaveSettings').disabled = false;
     $('btnSaveSettings').dataset.locked = canEdit ? '' : '1';
@@ -970,9 +1002,9 @@ function bindEvents() {
     $('liveSearch').addEventListener('input', renderLive);
     $('btnLiveRefresh').addEventListener('click', async () => {
         const icon = $('btnLiveRefresh').querySelector('i');
-        icon.classList.add('fa-spin');
+        icon.classList.add('animate-spin');
         await loadLive();
-        icon.classList.remove('fa-spin');
+        icon.classList.remove('animate-spin');
     });
     $('checkAllSessions').addEventListener('change', e => {
         filteredSessions().forEach(s => e.target.checked ? state.sessionSelected.add(sessionKey(s)) : state.sessionSelected.delete(sessionKey(s)));

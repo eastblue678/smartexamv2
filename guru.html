@@ -5,88 +5,119 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Smart Exam V2 - Dashboard Guru</title>
     <link rel="icon" type="image/png" href="favicon.png?v=2">
-    <meta name="theme-color" content="#7c3aed">
+    <meta name="theme-color" content="#4f46e5">
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/font/lucide.css">
     <style>
-        body { font-family: 'Plus Jakarta Sans', sans-serif; }
-        :focus-visible { outline:2px solid #7c3aed; outline-offset:2px; }
+        body { font-family: 'Inter', sans-serif; }
+        i[class*="icon-"] { display:inline-block; line-height:1; }
+        :focus-visible { outline:2px solid #4f46e5; outline-offset:2px; }
 
         /* Tombol */
-        .primary, .ghost, .danger, .danger-quiet { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; min-height:2.75rem; padding:.6rem 1.1rem; border-radius:.75rem; font-weight:700; font-size:.875rem; line-height:1.2; border:1px solid transparent; transition:background-color .15s, border-color .15s; }
-        .primary { color:#fff; background:#6d28d9; }
-        .primary:hover { background:#5b21b6; }
-        .ghost { background:#fff; border-color:#cbd5e1; color:#334155; }
+        .primary, .ghost, .danger, .danger-quiet { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; min-height:2.75rem; padding:.6rem 1.1rem; border-radius:.75rem; font-weight:600; font-size:.875rem; line-height:1.2; border:1px solid transparent; transition:background-color .15s, border-color .15s; }
+        .primary { color:#fff; background:linear-gradient(135deg,#6366f1,#4338ca); box-shadow:0 8px 18px -10px #4f46e5; }
+        .primary:hover { filter:brightness(1.08); }
+        .ghost { background:#fff; border-color:#e2e8f0; color:#334155; box-shadow:0 1px 2px rgb(15 23 42 / .06); }
         .ghost:hover { background:#f8fafc; border-color:#94a3b8; }
         .danger { background:#e11d48; color:#fff; }
         .danger:hover { background:#be123c; }
-        .danger-quiet { background:transparent; color:#be123c; }
-        .danger-quiet:hover { background:#fff1f2; border-color:#fecdd3; }
+        .danger-quiet { background:#fff1f2; border-color:#fecdd3; color:#be123c; }
+        .danger-quiet:hover { background:#ffe4e6; }
         .primary:disabled, .ghost:disabled, .danger:disabled, .danger-quiet:disabled { opacity:.55; cursor:not-allowed; }
-        .icon-btn { min-width:2.75rem; min-height:2.75rem; border-radius:.65rem; display:inline-flex; align-items:center; justify-content:center; gap:.4rem; color:#475569; font-size:.875rem; font-weight:700; }
-        .icon-btn:hover { background:#f1f5f9; color:#6d28d9; }
-        .icon-btn.red { color:#be123c; }
-        .icon-btn.red:hover { background:#fff1f2; }
-        .icon-btn.wide { padding:0 .75rem; border:1px solid #ddd6fe; background:#f5f3ff; color:#6d28d9; font-size:.8125rem; }
-        .icon-btn.wide:hover { background:#ede9fe; }
-        .icon-btn:disabled { opacity:.3; cursor:not-allowed; background:transparent; }
+        .act-btn { min-width:2.75rem; min-height:2.75rem; border-radius:.65rem; display:inline-flex; align-items:center; justify-content:center; gap:.4rem; color:#475569; font-size:.875rem; font-weight:700; }
+        .act-btn:hover { background:#f1f5f9; color:#4f46e5; }
+        /* Tombol aksi berwarna sesuai kegunaannya */
+        .act-btn.blue { background:#eef2ff; color:#4f46e5; }
+        .act-btn.blue:hover { background:#e0e7ff; }
+        .act-btn.amber { background:#fef3c7; color:#b45309; }
+        .act-btn.amber:hover { background:#fde68a; }
+        .act-btn.green { background:#ecfdf5; color:#047857; }
+        .act-btn.green:hover { background:#d1fae5; }
+        .act-btn.gray { background:#f1f5f9; color:#475569; }
+        .act-btn.gray:hover { background:#e2e8f0; }
+        .act-btn.red { background:#fff1f2; color:#e11d48; }
+        .act-btn.red:hover { background:#ffe4e6; color:#be123c; }
+        .act-btn.wide { padding:0 .75rem; border:1px solid #c7d2fe; background:#eef2ff; color:#4f46e5; font-size:.8125rem; }
+        .act-btn.wide:hover { background:#e0e7ff; }
+        .act-btn:disabled { opacity:.3; cursor:not-allowed; background:transparent; }
         .act-text { display:none; }
-        .icon-btn.wide .act-text { display:inline; }
+        .act-btn.wide .act-text { display:inline; }
+        .act-btn.red.wide { background:#fff1f2; border-color:#fecdd3; color:#be123c; }
 
         /* Formulir. 16px di HP supaya iPhone tidak memperbesar halaman saat mengetik. */
         .field { display:block; width:100%; min-height:2.75rem; padding:.6rem .85rem; border-radius:.75rem; border:1px solid #cbd5e1; background:#fff; font-size:1rem; font-weight:500; color:#1e293b; outline:none; }
         .field::placeholder { color:#64748b; font-weight:400; }
-        .field:focus { border-color:#7c3aed; box-shadow:0 0 0 3px rgb(124 58 237 / .18); }
+        .field:focus { border-color:#4f46e5; box-shadow:0 0 0 3px rgb(79 70 229 / .18); }
         .field:disabled { background:#f1f5f9; color:#64748b; cursor:not-allowed; }
         .label { display:block; font-size:.8125rem; font-weight:700; color:#334155; margin:0 0 .35rem; }
         .label .wajib { color:#be123c; }
         .hint { font-size:.8125rem; line-height:1.5; color:#475569; }
-        .group-title { font-size:.875rem; font-weight:800; color:#0f172a; }
-        input[type="checkbox"] { width:1.15rem; height:1.15rem; accent-color:#6d28d9; cursor:pointer; }
+        .group-title { display:flex; align-items:center; gap:.5rem; font-size:.75rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#4338ca; background:#eef2ff; border-radius:.6rem; padding:.5rem .75rem; }
+        input[type="checkbox"] { width:1.15rem; height:1.15rem; accent-color:#4f46e5; cursor:pointer; }
         input[type="checkbox"]:disabled { cursor:not-allowed; }
         .switch-row { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; cursor:pointer; font-size:.875rem; }
         .switch-row:has(input:disabled) { cursor:not-allowed; opacity:.65; }
         input[type="checkbox"].switch { appearance:none; flex:none; width:2.75rem; height:1.6rem; border-radius:999px; background:#94a3b8; position:relative; transition:background-color .15s; }
         input[type="checkbox"].switch::after { content:''; position:absolute; top:.2rem; left:.2rem; width:1.2rem; height:1.2rem; border-radius:50%; background:#fff; transition:transform .15s; }
-        input[type="checkbox"].switch:checked { background:#6d28d9; }
+        input[type="checkbox"].switch:checked { background:#4f46e5; }
         input[type="checkbox"].switch:checked::after { transform:translateX(1.15rem); }
         .modal-foot { position:sticky; bottom:0; display:flex; gap:.5rem; background:#fff; padding:1rem 0; border-top:1px solid #f1f5f9; }
 
-        .card { background:#fff; border:1px solid #e2e8f0; border-radius:1rem; }
-        .pill { display:inline-flex; align-items:center; gap:.35rem; padding:.2rem .6rem; border-radius:999px; font-size:.75rem; font-weight:700; white-space:nowrap; }
+        .card { background:#fff; border:1px solid #e2e8f0; border-radius:1.15rem; box-shadow:0 1px 3px rgb(15 23 42 / .05); }
+        .tile { display:inline-flex; align-items:center; justify-content:center; flex:none; width:2.5rem; height:2.5rem; border-radius:.75rem; font-size:1.15rem; }
+        .tile.sm { width:2.15rem; height:2.15rem; border-radius:.65rem; font-size:1rem; }
+        .tag { display:inline-flex; align-items:center; gap:.35rem; padding:.3rem .55rem; border-radius:.5rem; font-size:.6875rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; white-space:nowrap; }
+        .stat { position:relative; overflow:hidden; border-radius:1.15rem; border:1px solid; padding:1rem; box-shadow:0 1px 3px rgb(15 23 42 / .05); }
+        .stat .ghost-icon { position:absolute; right:.6rem; bottom:-.55rem; font-size:3.4rem; opacity:.09; pointer-events:none; }
+        .sec-head { display:flex; align-items:center; gap:.75rem; padding-bottom:1rem; margin-bottom:1rem; border-bottom:1px solid #f1f5f9; }
+        .live-dot { position:relative; display:inline-block; width:.55rem; height:.55rem; border-radius:50%; background:#10b981; box-shadow:0 0 0 3px #d1fae5; }
+        .avatar { display:inline-flex; align-items:center; justify-content:center; flex:none; width:2.5rem; height:2.5rem; border-radius:50%; background:#f1f5f9; border:1px solid #e2e8f0; color:#64748b; font-size:1.1rem; }
+        .chip { display:inline-flex; align-items:center; gap:.4rem; border-radius:.6rem; border:1px solid #e2e8f0; background:#f8fafc; padding:.4rem .7rem; font-weight:600; color:#334155; }
+        .chip-kelas { display:inline-flex; border-radius:.4rem; border:1px solid #c7d2fe; background:#eef2ff; padding:.15rem .5rem; font-size:.75rem; font-weight:700; color:#4338ca; }
+        .link-soal { display:inline-flex; align-items:center; gap:.3rem; font-size:.75rem; font-weight:600; color:#4f46e5; padding:.35rem 0; }
+        .link-soal:hover { text-decoration:underline; }
+        .pill { display:inline-flex; align-items:center; gap:.35rem; padding:.2rem .6rem; border-radius:999px; font-size:.75rem; font-weight:600; white-space:nowrap; border:1px solid transparent; }
 
         /* Menu samping */
-        .menu-item { display:flex; align-items:center; gap:.75rem; width:100%; min-height:2.75rem; padding:.6rem .8rem; border-radius:.75rem; font-size:.875rem; font-weight:600; color:#334155; text-align:left; white-space:nowrap; }
+        .menu-item { display:flex; align-items:center; gap:.75rem; width:100%; min-height:2.75rem; padding:.6rem .8rem; border-radius:.75rem; font-size:.875rem; font-weight:500; color:#475569; text-align:left; white-space:nowrap; }
         .menu-item:hover { background:#f1f5f9; }
-        .menu-item.active { background:#6d28d9; color:#fff; }
+        .menu-item.active { background:linear-gradient(135deg,#6366f1,#4338ca); color:#fff; font-weight:600; box-shadow:0 8px 18px -10px #4f46e5; }
         .menu-item.locked { color:#64748b; }
-        .menu-item i.menu-icon { width:1.1rem; text-align:center; }
+        .menu-item i.menu-icon { width:1.25rem; text-align:center; font-size:1.1rem; }
         #sidebar.collapsed { width:5rem; }
         #sidebar.collapsed .side-text { display:none; }
         #sidebar.collapsed .menu-item { justify-content:center; }
 
         /* Tabel */
-        th { font-size:.8125rem; font-weight:700; color:#475569; text-align:left; padding:.75rem 1rem; white-space:nowrap; }
-        td { padding:.7rem 1rem; font-size:.875rem; vertical-align:middle; }
+        th { font-size:.75rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#64748b; text-align:left; padding:.95rem .75rem; white-space:nowrap; }
+        td { padding:.8rem .75rem; font-size:.875rem; vertical-align:middle; }
         tbody tr { border-top:1px solid #f1f5f9; }
-        tbody tr:hover { background:#fafaff; }
-        .data tbody tr:has(input:checked) { background:#f5f3ff; }
-        .data .sub { font-size:.8125rem; color:#475569; }
+        tbody tr:hover { background:#f8fafc; }
+        .data tbody tr:has(input:checked) { background:#eef2ff; }
+        .data .sub { font-size:.8125rem; color:#64748b; }
+        .data .baris { display:flex; align-items:center; gap:.45rem; white-space:nowrap; }
+        .data td.c-act { white-space:nowrap; }
+        .data .baris > i { color:#94a3b8; font-size:1rem; }
+        .data .c-act .act-btn + .act-btn { margin-left:.35rem; }
         .data .c-check { width:3rem; padding:0 0 0 .5rem; }
         .data .c-act { text-align:right; white-space:nowrap; }
-        .data .c-act .red { margin-left:.35rem; }
         .check { display:inline-flex; align-items:center; justify-content:center; min-width:2.75rem; min-height:2.75rem; cursor:pointer; }
-        .token { display:grid; grid-template-columns:auto 1fr; gap:.1rem .6rem; align-items:baseline; }
-        .token dt { font-size:.8125rem; color:#475569; }
-        .token dd { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-weight:700; letter-spacing:.05em; color:#1e293b; }
+        .token { display:inline-grid; gap:.3rem; min-width:9rem; }
+        .token div { display:flex; justify-content:center; gap:.35rem; border:1px solid; border-radius:.4rem; padding:.25rem .6rem; font-size:.75rem; font-weight:700; letter-spacing:.03em; }
+        .token .in { background:#ecfdf5; border-color:#a7f3d0; color:#047857; }
+        .token .out { background:#fff1f2; border-color:#fecdd3; color:#be123c; }
 
         /* Tombol untuk baris terpilih; wadahnya hilang jika semua tombol tersembunyi. */
         .sel-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
         .sel-actions:not(:has(> button:not(.hidden))) { display:none; }
 
         /* HP dan tablet: setiap baris tabel menjadi kartu, semua data dan tombol langsung terlihat. */
-        @media screen and (max-width:1023px) {
+        @media screen and (min-width:1280px) and (max-width:1365px) {
+            .data th, .data td { padding-left:.5rem; padding-right:.5rem; }
+        }
+        @media screen and (max-width:1279px) {
             .data, .data tbody { display:block; }
             .data thead { display:block; }
             .data thead tr { display:flex; }
@@ -101,21 +132,24 @@
             .data td.c-main { grid-column:2; grid-row:1; padding:.6rem 0 .35rem; overflow-wrap:anywhere; }
             .data td.c-status { grid-column:3; grid-row:1; padding:.6rem 0 0 .5rem; }
             .data td.c-info { grid-column:2 / -1; display:grid; grid-template-columns:5.5rem minmax(0,1fr); gap:.5rem; padding:.15rem 0; font-size:.875rem; white-space:normal; }
-            .data td.c-info > div { display:flex; flex-wrap:wrap; align-items:baseline; gap:.1rem .5rem; }
+            .data td.c-info > div:not(.token) { display:flex; flex-wrap:wrap; align-items:center; gap:.1rem .6rem; }
+            .data .avatar { display:none; }
+            .data .chip { border:0; background:none; padding:0; }
+            .token { display:flex; flex-wrap:wrap; min-width:0; }
+            .token div { white-space:nowrap; }
+            .data td.c-act { white-space:normal; }
             .data td.c-info::before { content:attr(data-label); font-size:.8125rem; color:#475569; }
             .data td.c-info.kosong { display:none; }
             .data td.c-act { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:.4rem; padding:.6rem 0 .25rem .4rem; }
             .data td.c-act:empty { display:none; }
-            .data .c-act .icon-btn { padding:0 .65rem; font-size:.8125rem; border:1px solid #e2e8f0; background:#fff; }
-            .data .c-act .icon-btn.wide { background:#f5f3ff; border-color:#ddd6fe; }
-            .data .c-act .red { margin-left:auto; border-color:#fecdd3; }
+            .data .c-act .act-btn { padding:0 .65rem; font-size:.8125rem; }
+            .data .c-act .act-btn + .act-btn { margin-left:0; }
+            .data .c-act .act-btn.red:last-child { margin-left:auto; }
             .data .act-text { display:inline; }
-            /* Empat tombol muat sebaris tanpa ikon. */
-            #examRows .c-act .icon-btn i { display:none; }
             /* Pantau: tombol di samping keterangan supaya lebih banyak siswa terlihat. */
             #liveRows td.c-info { grid-column:2; grid-template-columns:4.25rem minmax(0,1fr); }
             #liveRows td.c-act { grid-column:3; grid-row:2 / span 3; flex-direction:column; align-items:stretch; justify-content:flex-end; align-self:end; padding:0 0 .15rem .5rem; }
-            #liveRows .c-act .red { margin-left:0; }
+            #liveRows .c-act .act-btn.red:last-child { margin-left:0; }
         }
         @media screen and (max-width:767px) {
             @supports selector(:has(a)) { .sel-actions { position:fixed; left:0; right:0; bottom:0; z-index:20; padding:.75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); background:#fff; border-top:1px solid #e2e8f0; box-shadow:0 -8px 24px -12px rgb(15 23 42 / .25); } }
@@ -129,7 +163,7 @@
         }
         @media (min-width:768px) {
             .field { font-size:.875rem; }
-            .icon-btn { min-width:2.25rem; min-height:2.25rem; }
+            .act-btn { min-width:2.25rem; min-height:2.25rem; }
             .primary, .ghost, .danger, .danger-quiet, .field { min-height:2.6rem; }
         }
         @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
@@ -157,19 +191,19 @@
         .ba-ttd { width:300px; margin:28px 0 0 auto; text-align:center; break-inside:avoid; }
     </style>
 </head>
-<body class="min-h-screen bg-slate-100 text-slate-700">
+<body class="min-h-screen bg-slate-50 text-slate-700">
     <p id="message" role="alert" title="Klik untuk menutup" class="hidden fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 md:left-auto md:right-6 md:translate-x-0 z-[80] w-[92%] max-w-sm rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-xl cursor-pointer"></p>
 
     <!-- Memuat -->
     <div id="viewLoading" class="min-h-screen flex items-center justify-center text-sm font-semibold text-slate-500">
-        <i class="fas fa-circle-notch fa-spin mr-2 text-purple-600"></i> Memuat dashboard...
+        <i class="icon-loader-circle animate-spin mr-2 text-indigo-600"></i> Memuat dashboard...
     </div>
 
     <!-- Menunggu persetujuan -->
     <main id="viewPending" class="hidden max-w-md mx-auto p-4 pt-16">
         <div class="bg-white rounded-2xl shadow-xl p-8 text-center">
-            <i class="fas fa-hourglass-half text-3xl text-amber-500"></i>
-            <h1 class="text-lg font-extrabold text-slate-800 mt-4">Menunggu Persetujuan</h1>
+            <i class="icon-hourglass text-3xl text-amber-500"></i>
+            <h1 class="text-lg font-bold text-slate-800 mt-4">Menunggu Persetujuan</h1>
             <p class="text-sm mt-2"><b id="pendingSchool"></b> sudah terdaftar. Dashboard terbuka setelah pengelola mengaktifkan sekolah Anda.</p>
             <a id="waConfirm" class="flex items-center justify-center w-full min-h-[2.75rem] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm mt-6" target="_blank" rel="noopener"><i class="fab fa-whatsapp mr-2"></i>Konfirmasi via WhatsApp</a>
             <button type="button" class="primary w-full mt-3" id="btnRecheck">Periksa lagi</button>
@@ -183,39 +217,43 @@
         <div class="flex min-h-screen">
             <aside id="sidebar" class="fixed md:sticky top-0 left-0 z-40 h-[100dvh] w-64 shrink-0 -translate-x-full md:translate-x-0 transition-all duration-200 bg-white border-r border-slate-200 flex flex-col">
                 <div class="flex items-center gap-3 px-4 min-h-[4.5rem] py-3 border-b border-slate-100">
-                    <div class="w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-tr from-violet-600 to-pink-500 text-white flex items-center justify-center shadow-md"><i class="fas fa-graduation-cap"></i></div>
+                    <div class="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-br from-indigo-500 to-slate-900 text-white flex items-center justify-center shadow-md"><i class="icon-graduation-cap text-xl"></i></div>
                     <div class="side-text min-w-0 flex-1">
-                        <div class="font-extrabold text-slate-900 leading-tight whitespace-nowrap">Smart Exam <span class="text-purple-600">V2</span></div>
+                        <div class="font-extrabold text-slate-900 leading-tight whitespace-nowrap">Smart Exam <span class="text-indigo-600">V2</span></div>
                         <div id="sideSchool" class="text-xs font-semibold text-slate-600 leading-snug line-clamp-2"></div>
                     </div>
-                    <button type="button" id="btnCollapse" class="side-text hidden md:inline-flex icon-btn" title="Ciutkan menu" aria-label="Ciutkan menu"><i class="fas fa-angles-left"></i></button>
-                    <button type="button" id="btnCloseMenu" class="md:hidden icon-btn" aria-label="Tutup menu"><i class="fas fa-xmark text-lg"></i></button>
+                    <button type="button" id="btnCollapse" class="side-text hidden md:inline-flex act-btn" title="Ciutkan menu" aria-label="Ciutkan menu"><i class="icon-chevrons-left"></i></button>
+                    <button type="button" id="btnCloseMenu" class="md:hidden act-btn" aria-label="Tutup menu"><i class="icon-x text-lg"></i></button>
                 </div>
                 <nav id="menu" class="flex-1 overflow-y-auto p-3 space-y-1"></nav>
-                <div id="upgradeCard" class="side-text hidden mx-3 mb-3 rounded-2xl p-4 text-white bg-violet-800">
-                    <div class="text-xs font-bold"><i class="fas fa-bolt mr-1"></i>Paket <span id="upgradeTarget">Pro</span></div>
+                <div id="upgradeCard" class="side-text hidden relative overflow-hidden mx-3 mb-3 rounded-2xl p-4 text-amber-950 bg-gradient-to-br from-amber-300 to-yellow-500 shadow-lg shadow-amber-100">
+                    <i class="icon-zap absolute -right-2 -top-2 text-7xl text-white opacity-25" aria-hidden="true"></i>
+                    <div class="relative text-xs font-extrabold uppercase tracking-wide"><i class="icon-zap mr-1"></i>Paket <span id="upgradeTarget">Pro</span></div>
                     <div class="text-sm font-extrabold mt-1">Pantau ujian lebih lengkap</div>
                     <p class="text-xs mt-1">Log pelanggaran, pantau langsung, dan impor siswa.</p>
-                    <a id="waUpgradeCard" target="_blank" rel="noopener" class="mt-3 block text-center rounded-lg bg-white text-violet-800 text-sm font-bold py-2.5">Tingkatkan Paket</a>
+                    <a id="waUpgradeCard" target="_blank" rel="noopener" class="mt-3 block text-center relative rounded-xl bg-white text-amber-800 text-sm font-bold py-2.5 shadow-sm">Tingkatkan Paket</a>
                 </div>
                 <div class="p-3 border-t border-slate-100">
-                    <button type="button" id="btnExpand" class="hidden menu-item" title="Bentangkan menu"><i class="fas fa-angles-right menu-icon"></i></button>
-                    <button type="button" class="logout menu-item !text-rose-700 hover:bg-rose-50" title="Keluar"><i class="fas fa-right-from-bracket menu-icon"></i><span class="side-text">Keluar</span></button>
+                    <button type="button" id="btnExpand" class="hidden menu-item" title="Bentangkan menu"><i class="icon-chevrons-right menu-icon"></i></button>
+                    <button type="button" class="logout menu-item !text-rose-700 hover:bg-rose-50" title="Keluar"><i class="icon-log-out menu-icon"></i><span class="side-text">Keluar</span></button>
                 </div>
             </aside>
 
             <main class="flex-1 min-w-0 p-4 md:p-8">
-                <header class="flex items-start justify-between gap-4 mb-5 md:mb-6">
+                <header class="flex items-start md:items-end justify-between gap-4 mb-5 pb-4 border-b border-slate-200/70">
                     <div class="flex items-start gap-3">
-                        <button type="button" id="btnMenu" class="md:hidden icon-btn shrink-0 bg-white border border-slate-300" aria-label="Buka menu"><i class="fas fa-bars"></i></button>
+                        <button type="button" id="btnMenu" class="md:hidden act-btn shrink-0 bg-white border border-slate-300" aria-label="Buka menu"><i class="icon-menu"></i></button>
                         <div>
-                            <h1 id="pageTitle" class="text-xl md:text-2xl font-extrabold text-slate-900 leading-tight">Dashboard</h1>
-                            <p id="pageSubtitle" class="text-sm text-slate-600 mt-0.5"></p>
+                            <div class="hidden md:flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                <span>Smart Exam</span><i class="icon-chevron-right text-slate-400"></i><span class="text-indigo-600">Panel Guru</span>
+                            </div>
+                            <h1 id="pageTitle" class="text-xl md:text-[1.65rem] font-black tracking-tight text-slate-900 leading-tight">Dashboard</h1>
+                            <p id="pageSubtitle" class="text-sm text-slate-500 mt-1"></p>
                         </div>
                     </div>
                     <div class="hidden md:flex items-center gap-2">
                         <span id="planBadge" class="pill"></span>
-                        <span class="pill bg-emerald-50 text-emerald-700 border border-emerald-100"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>Sistem Online</span>
+                        <span class="inline-flex items-center gap-2 rounded-full bg-white border border-slate-200 shadow-sm px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide whitespace-nowrap text-slate-600"><span class="live-dot"></span>Sistem Online</span>
                     </div>
                 </header>
 
@@ -223,25 +261,29 @@
                 <section id="page-dashboard" class="page hidden space-y-4 md:space-y-6">
                     <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4" id="statCards"></div>
                     <div class="grid lg:grid-cols-3 gap-4 md:gap-6 items-start">
-                        <div class="card p-5 lg:col-span-2">
-                            <div class="flex items-center justify-between mb-4">
-                                <div><h3 class="font-extrabold text-slate-800">Ujian Hari Ini</h3><p class="text-sm text-slate-600">Jadwal yang dibuka hari ini.</p></div>
-                                <button type="button" class="ghost" data-go="exams">Lihat Semua</button>
+                        <div class="card p-4 md:p-5 lg:col-span-2">
+                            <div class="sec-head">
+                                <span class="tile bg-indigo-100 text-indigo-600"><i class="icon-calendar-check"></i></span>
+                                <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900">Ujian Hari Ini</h3><p class="text-[13px] text-slate-500">Jadwal yang dibuka hari ini.</p></div>
+                                <button type="button" class="act-btn wide" data-go="exams">Lihat Semua</button>
                             </div>
-                            <div id="todayList" class="divide-y divide-slate-100"></div>
+                            <div id="todayList" class="space-y-2.5"></div>
                         </div>
-                        <div class="card p-5">
-                            <h3 class="font-extrabold text-slate-800">Aktivitas Terbaru</h3>
-                            <p class="text-sm text-slate-600 mb-4">Sesi dan pelanggaran terakhir.</p>
-                            <div id="activityList" class="space-y-3"></div>
+                        <div class="card p-4 md:p-5">
+                            <div class="sec-head">
+                                <span class="tile bg-violet-100 text-violet-600"><i class="icon-activity"></i></span>
+                                <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900">Aktivitas Terbaru</h3><p class="text-[13px] text-slate-500">Sesi dan pelanggaran terakhir.</p></div>
+                            </div>
+                            <div id="activityList" class="space-y-4"></div>
                         </div>
                     </div>
-                    <div class="card p-5">
-                        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-                            <div><h3 class="font-extrabold text-slate-800">Ringkasan Paket</h3><p class="text-sm text-slate-600">Penggunaan kuota paket sekolah.</p></div>
-                            <p id="planPeriod" class="text-sm font-semibold text-violet-700"></p>
+                    <div class="card p-4 md:p-5">
+                        <div class="sec-head flex-wrap">
+                            <span class="tile bg-amber-100 text-amber-700"><i class="icon-crown"></i></span>
+                            <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900">Ringkasan Paket</h3><p class="text-[13px] text-slate-500">Penggunaan kuota paket sekolah.</p></div>
+                            <p id="planPeriod" class="tag w-full sm:w-auto justify-center !normal-case !tracking-normal !text-xs bg-indigo-50 text-indigo-700"></p>
                         </div>
-                        <div id="usageList" class="grid sm:grid-cols-3 gap-5 md:gap-8"></div>
+                        <div id="usageList" class="grid sm:grid-cols-3 gap-3 md:gap-4"></div>
                     </div>
                 </section>
 
@@ -249,31 +291,31 @@
                 <section id="page-students" class="page hidden space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div class="relative w-full sm:w-80">
-                            <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
+                            <i class="icon-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
                             <input id="studentSearch" type="search" placeholder="Cari ID, nama, kelas, ruang" aria-label="Cari siswa" class="field pl-9">
                         </div>
                         <div class="flex flex-wrap gap-2 w-full sm:w-auto">
                             <div class="sel-actions">
-                                <button type="button" id="btnUnblockStudents" class="ghost hidden"><i class="fas fa-lock-open"></i><span></span></button>
-                                <button type="button" id="btnDeleteStudents" class="danger hidden"><i class="fas fa-trash"></i><span></span></button>
+                                <button type="button" id="btnUnblockStudents" class="ghost hidden"><i class="icon-lock-open"></i><span></span></button>
+                                <button type="button" id="btnDeleteStudents" class="danger hidden"><i class="icon-trash-2"></i><span></span></button>
                             </div>
-                            <button type="button" id="btnImport" class="ghost flex-1 sm:flex-none"><i class="fas fa-file-import"></i>Impor Excel</button>
-                            <button type="button" id="btnAddStudent" class="primary flex-1 sm:flex-none"><i class="fas fa-user-plus"></i>Tambah Siswa</button>
+                            <button type="button" id="btnImport" class="ghost flex-1 sm:flex-none"><i class="icon-file-up"></i>Impor Excel</button>
+                            <button type="button" id="btnAddStudent" class="primary flex-1 sm:flex-none"><i class="icon-user-plus"></i>Tambah Siswa</button>
                         </div>
                     </div>
                     <div class="card overflow-hidden">
                         <div class="overflow-x-auto">
                             <table class="data w-full">
                                 <thead class="bg-slate-50"><tr>
-                                    <th class="c-check"><label class="check"><input type="checkbox" id="checkAllStudents" aria-label="Pilih semua siswa di halaman ini"><span class="lg:hidden">Pilih semua di halaman ini</span></label></th>
-                                    <th>ID Peserta</th><th>Nama & Kelas</th><th>Keterangan</th><th>Status</th><th class="c-act">Aksi</th>
+                                    <th class="c-check"><label class="check"><input type="checkbox" id="checkAllStudents" aria-label="Pilih semua siswa di halaman ini"><span class="xl:hidden">Pilih semua di halaman ini</span></label></th>
+                                    <th>ID Peserta</th><th>Identitas Peserta</th><th>Keterangan</th><th>Status</th><th class="c-act">Aksi</th>
                                 </tr></thead>
                                 <tbody id="studentRows"></tbody>
                             </table>
                         </div>
                         <div class="flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-100">
                             <p id="studentInfo" class="text-sm text-slate-600"></p>
-                            <div class="flex items-center gap-1 shrink-0"><button type="button" class="icon-btn" id="studentPrev" aria-label="Halaman sebelumnya"><i class="fas fa-chevron-left"></i></button><span id="studentPageNo" class="text-sm font-semibold text-slate-700 tabular-nums px-1"></span><button type="button" class="icon-btn" id="studentNext" aria-label="Halaman berikutnya"><i class="fas fa-chevron-right"></i></button></div>
+                            <div class="flex items-center gap-1 shrink-0"><button type="button" class="act-btn" id="studentPrev" aria-label="Halaman sebelumnya"><i class="icon-chevron-left"></i></button><span id="studentPageNo" class="text-sm font-semibold text-slate-700 tabular-nums px-1"></span><button type="button" class="act-btn" id="studentNext" aria-label="Halaman berikutnya"><i class="icon-chevron-right"></i></button></div>
                         </div>
                     </div>
                 </section>
@@ -283,7 +325,7 @@
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                             <div class="relative w-full sm:w-72">
-                                <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
+                                <i class="icon-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
                                 <input id="examSearch" type="search" placeholder="Cari mapel atau kelas" aria-label="Cari jadwal" class="field pl-9">
                             </div>
                             <div class="flex w-full sm:w-auto p-1 rounded-xl bg-white border border-slate-300 text-sm font-semibold" role="group" aria-label="Saring jadwal">
@@ -293,8 +335,8 @@
                             </div>
                         </div>
                         <div class="flex gap-2 w-full sm:w-auto">
-                            <div class="sel-actions"><button type="button" id="btnDeleteExams" class="danger hidden"><i class="fas fa-trash"></i><span></span></button></div>
-                            <button type="button" id="btnAddExam" class="primary flex-1 sm:flex-none"><i class="fas fa-calendar-plus"></i>Buat Jadwal</button>
+                            <div class="sel-actions"><button type="button" id="btnDeleteExams" class="danger hidden"><i class="icon-trash-2"></i><span></span></button></div>
+                            <button type="button" id="btnAddExam" class="primary flex-1 sm:flex-none"><i class="icon-calendar-plus"></i>Buat Jadwal</button>
                         </div>
                     </div>
                     <p id="examQuota" class="text-sm text-slate-600"></p>
@@ -302,38 +344,40 @@
                         <div class="overflow-x-auto">
                             <table class="data w-full">
                                 <thead class="bg-slate-50"><tr>
-                                    <th class="c-check"><label class="check"><input type="checkbox" id="checkAllExams" aria-label="Pilih semua jadwal di halaman ini"><span class="lg:hidden">Pilih semua di halaman ini</span></label></th>
-                                    <th>Mata Pelajaran &amp; Kelas</th><th>Waktu Token Dibuka</th><th>Durasi</th><th>Token</th><th>Status</th><th class="c-act">Aksi</th>
+                                    <th class="c-check"><label class="check"><input type="checkbox" id="checkAllExams" aria-label="Pilih semua jadwal di halaman ini"><span class="xl:hidden">Pilih semua di halaman ini</span></label></th>
+                                    <th>Mata Pelajaran &amp; Kelas</th><th>Pelaksanaan</th><th>Durasi</th><th>Token</th><th>Status</th><th class="c-act">Aksi</th>
                                 </tr></thead>
                                 <tbody id="examRows"></tbody>
                             </table>
                         </div>
                         <div class="flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-100">
                             <p id="examInfo" class="text-sm text-slate-600"></p>
-                            <div class="flex items-center gap-1 shrink-0"><button type="button" class="icon-btn" id="examPrev" aria-label="Halaman sebelumnya"><i class="fas fa-chevron-left"></i></button><span id="examPageNo" class="text-sm font-semibold text-slate-700 tabular-nums px-1"></span><button type="button" class="icon-btn" id="examNext" aria-label="Halaman berikutnya"><i class="fas fa-chevron-right"></i></button></div>
+                            <div class="flex items-center gap-1 shrink-0"><button type="button" class="act-btn" id="examPrev" aria-label="Halaman sebelumnya"><i class="icon-chevron-left"></i></button><span id="examPageNo" class="text-sm font-semibold text-slate-700 tabular-nums px-1"></span><button type="button" class="act-btn" id="examNext" aria-label="Halaman berikutnya"><i class="icon-chevron-right"></i></button></div>
                         </div>
                     </div>
                 </section>
 
                 <!-- ============ PANTAU LANGSUNG ============ -->
                 <section id="page-live" class="page hidden space-y-4">
+                    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-emerald-200 bg-gradient-to-r from-white via-emerald-50 to-white px-4 py-2.5 shadow-sm">
+                        <span class="flex items-center gap-3 w-full sm:w-auto sm:flex-1 text-sm font-semibold text-slate-800"><span class="live-dot shrink-0"></span>Diperbarui otomatis tiap 15 detik</span>
+                        <span class="mr-auto sm:mr-0 text-[13px] text-slate-600">Terakhir <span id="liveUpdated" class="tabular-nums">-</span></span>
+                        <button type="button" id="btnLiveRefresh" class="ghost"><i class="icon-rotate-cw"></i>Muat Ulang</button>
+                    </div>
+                    <div class="grid grid-cols-4 gap-2 md:gap-4" id="liveStats"></div>
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div class="relative w-full sm:w-80">
-                            <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
+                            <i class="icon-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
                             <input id="liveSearch" type="search" placeholder="Cari nama, kelas, ruang, mapel" aria-label="Cari sesi" class="field pl-9">
                         </div>
                         <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-                            <span class="inline-flex items-center gap-2 text-sm text-slate-600 mr-1"><span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>Diperbarui <span id="liveUpdated" class="tabular-nums">-</span></span>
-                            <button type="button" id="btnLiveRefresh" class="ghost"><i class="fas fa-rotate"></i>Muat Ulang</button>
-                            <div class="sel-actions"><button type="button" id="btnResetSessions" class="danger hidden"><i class="fas fa-rotate-left"></i><span></span></button></div>
-                            <span class="hidden lg:block w-px h-7 bg-slate-300 mx-1" aria-hidden="true"></span>
-                            <button type="button" id="btnResetAllSessions" class="danger-quiet ml-auto md:ml-0"><i class="fas fa-rotate-left"></i>Reset Semua Sesi</button>
+                            <div class="sel-actions"><button type="button" id="btnResetSessions" class="danger hidden"><i class="icon-rotate-ccw"></i><span></span></button></div>
+                            <button type="button" id="btnResetAllSessions" class="danger-quiet ml-auto md:ml-0"><i class="icon-rotate-ccw"></i>Reset Semua Sesi</button>
                         </div>
                     </div>
-                    <div class="card grid grid-cols-4 divide-x divide-slate-200" id="liveStats"></div>
                     <div class="card overflow-hidden"><div class="overflow-x-auto">
                         <table class="data w-full">
-                            <thead class="bg-slate-50"><tr><th class="c-check"><label class="check"><input type="checkbox" id="checkAllSessions" aria-label="Pilih semua sesi"><span class="lg:hidden">Pilih semua</span></label></th><th>Nama & Kelas</th><th>Mata Pelajaran</th><th>Status</th><th>Perangkat</th><th>Terakhir Terlihat</th><th class="c-act">Aksi</th></tr></thead>
+                            <thead class="bg-slate-50"><tr><th class="c-check"><label class="check"><input type="checkbox" id="checkAllSessions" aria-label="Pilih semua sesi"><span class="xl:hidden">Pilih semua</span></label></th><th>Identitas Peserta</th><th>Mata Pelajaran</th><th>Status</th><th>Perangkat</th><th>Terakhir Terlihat</th><th class="c-act">Aksi</th></tr></thead>
                             <tbody id="liveRows"></tbody>
                         </table>
                     </div></div>
@@ -344,22 +388,21 @@
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 w-full sm:w-auto">
                             <div class="relative col-span-2 sm:w-72">
-                                <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
+                                <i class="icon-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
                                 <input id="violationSearch" type="search" placeholder="Cari nama, kelas, ruang, mapel" aria-label="Cari pelanggaran" class="field pl-9">
                             </div>
                             <input id="violationDate" type="date" class="field col-span-2 min-[375px]:col-span-1 sm:w-auto" aria-label="Tanggal pelanggaran" title="Tanggal pelanggaran">
                             <select id="violationSubject" class="field col-span-2 min-[375px]:col-span-1 sm:w-auto" aria-label="Mata pelajaran"></select>
                         </div>
                         <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-                            <button type="button" id="btnPrintViolations" class="primary"><i class="fas fa-print"></i><span>Cetak Berita Acara</span></button>
-                            <div class="sel-actions"><button type="button" id="btnDeleteViolations" class="danger hidden"><i class="fas fa-trash"></i><span></span></button></div>
-                            <span class="hidden lg:block w-px h-7 bg-slate-300 mx-1" aria-hidden="true"></span>
-                            <button type="button" id="btnClearViolations" class="danger-quiet ml-auto md:ml-0"><i class="fas fa-trash"></i>Hapus Semua</button>
+                            <button type="button" id="btnPrintViolations" class="primary"><i class="icon-printer"></i><span>Cetak Berita Acara</span></button>
+                            <div class="sel-actions"><button type="button" id="btnDeleteViolations" class="danger hidden"><i class="icon-trash-2"></i><span></span></button></div>
+                            <button type="button" id="btnClearViolations" class="danger-quiet ml-auto md:ml-0"><i class="icon-trash-2"></i>Hapus Semua</button>
                         </div>
                     </div>
                     <div class="card overflow-hidden"><div class="overflow-x-auto">
                         <table class="data w-full">
-                            <thead class="bg-slate-50"><tr><th class="c-check"><label class="check"><input type="checkbox" id="checkAllViolations" aria-label="Pilih semua pelanggaran"><span class="lg:hidden">Pilih semua</span></label></th><th>Waktu</th><th>Nama & Kelas</th><th>Mata Pelajaran</th><th>Pelanggaran</th><th class="c-act">Aksi</th></tr></thead>
+                            <thead class="bg-slate-50"><tr><th class="c-check"><label class="check"><input type="checkbox" id="checkAllViolations" aria-label="Pilih semua pelanggaran"><span class="xl:hidden">Pilih semua</span></label></th><th>Waktu</th><th>Identitas Siswa</th><th>Mata Pelajaran</th><th>Jenis Pelanggaran</th><th class="c-act">Aksi</th></tr></thead>
                             <tbody id="violationRows"></tbody>
                         </table>
                     </div></div>
@@ -370,15 +413,15 @@
                     <div class="grid lg:grid-cols-2 gap-4 md:gap-6 items-start">
                         <div class="space-y-4 md:space-y-6">
                         <div class="card p-5 md:p-6">
-                            <h3 class="font-extrabold text-slate-800">Profil Sekolah</h3>
-                            <p class="text-sm text-slate-600 mb-4">Hubungi pengelola untuk mengubah data atau password.</p>
+                            <div class="sec-head"><span class="tile bg-indigo-100 text-indigo-600"><i class="icon-school"></i></span>
+                                <div class="min-w-0"><h3 class="font-bold text-slate-900">Profil Sekolah</h3><p class="text-[13px] text-slate-500">Hubungi pengelola untuk mengubah data atau password.</p></div></div>
                             <dl id="profileList" class="grid grid-cols-3 gap-y-3 text-sm"></dl>
                             <a id="waProfile" target="_blank" rel="noopener" class="ghost mt-5"><i class="fab fa-whatsapp text-emerald-500"></i>Hubungi Pengelola</a>
                         </div>
                         <div id="letterheadCard" class="card p-5 md:p-6 hidden">
-                            <h3 class="font-extrabold text-slate-800">Kop Berita Acara</h3>
-                            <p class="text-sm text-slate-600">Tampil di bagian atas berita acara. Bagian yang kosong tidak dicetak.</p>
-                            <form id="letterheadForm" class="space-y-4 mt-5">
+                            <div class="sec-head"><span class="tile bg-amber-100 text-amber-700"><i class="icon-file-badge"></i></span>
+                                <div class="min-w-0"><h3 class="font-bold text-slate-900">Kop Berita Acara</h3><p class="text-[13px] text-slate-500">Tampil di bagian atas berita acara. Bagian yang kosong tidak dicetak.</p></div></div>
+                            <form id="letterheadForm" class="space-y-4">
                                 <div><label class="label" for="kopDepartment">Dinas / Yayasan</label><input id="kopDepartment" class="field" maxlength="150" placeholder="Misal: Dinas Pendidikan Kota Malang"></div>
                                 <div><label class="label" for="kopAddress">Alamat</label><input id="kopAddress" class="field" maxlength="250"></div>
                                 <div class="grid sm:grid-cols-2 gap-3">
@@ -390,20 +433,20 @@
                                     <div class="flex items-center gap-3">
                                         <img id="kopLogo" alt="Logo sekolah" class="hidden w-14 h-14 object-contain rounded-lg border border-slate-200">
                                         <input id="kopLogoFile" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only peer" aria-label="Logo sekolah">
-                                        <label for="kopLogoFile" class="ghost cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-violet-600"><i class="fas fa-image"></i>Pilih Gambar</label>
-                                        <button type="button" id="btnRemoveLogo" class="icon-btn red hidden" title="Hapus logo" aria-label="Hapus logo"><i class="fas fa-trash"></i></button>
+                                        <label for="kopLogoFile" class="ghost cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-600"><i class="icon-image"></i>Pilih Gambar</label>
+                                        <button type="button" id="btnRemoveLogo" class="act-btn red hidden" title="Hapus logo" aria-label="Hapus logo"><i class="icon-trash-2"></i></button>
                                     </div>
                                 </div>
-                                <button type="submit" id="btnSaveLetterhead" class="primary w-full"><i class="fas fa-floppy-disk"></i>Simpan Kop</button>
+                                <button type="submit" id="btnSaveLetterhead" class="primary w-full"><i class="icon-save"></i>Simpan Kop</button>
                             </form>
                         </div>
                         </div>
                         <div class="card p-5 md:p-6">
-                            <div class="flex items-center justify-between">
-                                <div><h3 class="font-extrabold text-slate-800">Keamanan Ujian</h3><p class="text-sm text-slate-600">Berlaku untuk semua ujian sekolah ini.</p></div>
-                                <span id="settingsLock" class="hidden pill bg-slate-100 text-slate-500"><i class="fas fa-lock"></i>Plus</span>
+                            <div class="sec-head"><span class="tile bg-rose-100 text-rose-600"><i class="icon-shield-check"></i></span>
+                                <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900">Keamanan Ujian</h3><p class="text-[13px] text-slate-500">Berlaku untuk semua ujian sekolah ini.</p></div>
+                                <span id="settingsLock" class="hidden pill bg-slate-100 text-slate-500"><i class="icon-lock"></i>Plus</span>
                             </div>
-                            <form id="settingsForm" class="space-y-4 mt-5">
+                            <form id="settingsForm" class="space-y-4">
                                 <div>
                                     <label class="label" for="setMaxViolation">Batas pelanggaran</label>
                                     <select id="setMaxViolation" class="field">
@@ -417,8 +460,8 @@
                                     <input id="setMinExit" type="number" min="0" max="600" class="field">
                                     <p class="hint mt-1.5">Isi 0 agar siswa bisa selesai kapan saja.</p>
                                 </div>
-                                <label class="switch-row"><span><b>Izinkan login di beberapa perangkat</b> <span id="multiDeviceLock" class="hidden pill bg-amber-100 text-amber-700"><i class="fas fa-lock"></i>Pro</span><br><span class="hint">Jika mati, akun siswa hanya bisa dipakai di satu perangkat sekaligus.</span></span><input type="checkbox" role="switch" id="setMultiDevice" class="switch"></label>
-                                <button type="submit" id="btnSaveSettings" class="primary w-full"><i class="fas fa-floppy-disk"></i>Simpan Pengaturan</button>
+                                <label class="switch-row"><span><b>Izinkan login di beberapa perangkat</b> <span id="multiDeviceLock" class="hidden pill bg-amber-100 text-amber-700"><i class="icon-lock"></i>Pro</span><br><span class="hint">Jika mati, akun siswa hanya bisa dipakai di satu perangkat sekaligus.</span></span><input type="checkbox" role="switch" id="setMultiDevice" class="switch"></label>
+                                <button type="submit" id="btnSaveSettings" class="primary w-full"><i class="icon-save"></i>Simpan Pengaturan</button>
                             </form>
                         </div>
                     </div>
@@ -430,7 +473,7 @@
     <!-- Modal siswa -->
     <div id="studentModal" role="dialog" aria-modal="true" aria-labelledby="studentModalTitle" class="modal hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-center justify-center p-4">
         <form id="studentForm" class="bg-white rounded-2xl px-5 sm:px-6 pt-5 w-full max-w-lg max-h-[92dvh] overflow-y-auto shadow-2xl space-y-3">
-            <div class="flex items-center justify-between mb-2"><h3 id="studentModalTitle" class="text-lg font-extrabold text-slate-800"></h3><button type="button" class="icon-btn close-modal" aria-label="Tutup"><i class="fas fa-xmark"></i></button></div>
+            <div class="flex items-center justify-between mb-2"><div class="flex items-center gap-3"><span class="tile bg-indigo-100 text-indigo-600"><i class="icon-user-plus"></i></span><h3 id="studentModalTitle" class="text-lg font-bold text-slate-900"></h3></div><button type="button" class="act-btn close-modal" aria-label="Tutup"><i class="icon-x"></i></button></div>
             <input type="hidden" id="stOldNisn">
             <div class="grid grid-cols-2 gap-3">
                 <div><label class="label" for="stNisn">NISN / ID Peserta <span class="wajib">*</span></label><input id="stNisn" class="field" required maxlength="30"></div>
@@ -451,9 +494,9 @@
     <div id="importModal" role="dialog" aria-modal="true" aria-labelledby="importModalTitle" class="modal hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-center justify-center p-4">
         <form id="importForm" class="bg-white rounded-2xl px-5 sm:px-6 pt-5 w-full max-w-2xl max-h-[92dvh] overflow-y-auto shadow-2xl space-y-4">
             <div class="flex items-center justify-between">
-                <div class="flex items-center gap-3"><div class="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fas fa-file-excel"></i></div>
-                <div><h3 id="importModalTitle" class="text-lg font-extrabold text-slate-800">Impor Siswa dari Excel</h3><p class="text-sm text-slate-600">Salin data dari Excel atau Google Sheets, lalu tempel di bawah.</p></div></div>
-                <button type="button" class="icon-btn close-modal" aria-label="Tutup"><i class="fas fa-xmark"></i></button>
+                <div class="flex items-center gap-3"><div class="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="icon-file-spreadsheet"></i></div>
+                <div><h3 id="importModalTitle" class="text-lg font-bold text-slate-800">Impor Siswa dari Excel</h3><p class="text-sm text-slate-600">Salin data dari Excel atau Google Sheets, lalu tempel di bawah.</p></div></div>
+                <button type="button" class="act-btn close-modal" aria-label="Tutup"><i class="icon-x"></i></button>
             </div>
             <div><label class="label" for="importGrade">Tingkat (berlaku untuk semua baris)</label>
                 <select id="importGrade" class="field" required><option value="" disabled selected>-- Pilih Tingkat --</option></select></div>
@@ -463,18 +506,18 @@
                     <li class="bg-slate-100 rounded-md px-2 py-1">1. ID Peserta</li><li class="bg-slate-100 rounded-md px-2 py-1">2. Nama Lengkap</li><li class="bg-slate-100 rounded-md px-2 py-1">3. Kelas</li><li class="bg-slate-100 rounded-md px-2 py-1">4. Ruang</li><li class="bg-slate-100 rounded-md px-2 py-1">5. Keterangan (opsional)</li>
                 </ol>
                 <textarea id="importText" rows="8" required class="field font-mono" placeholder="Blok data di Excel (5 kolom), lalu tekan Ctrl+V di sini."></textarea>
-                <p id="importPreview" class="text-sm font-semibold text-violet-700 mt-1.5"></p>
+                <p id="importPreview" class="text-sm font-semibold text-indigo-700 mt-1.5"></p>
             </div>
-            <div class="modal-foot"><button type="button" class="ghost flex-1 close-modal">Batal</button><button type="submit" id="btnSaveImport" class="primary flex-1"><i class="fas fa-cloud-arrow-up"></i>Simpan Data</button></div>
+            <div class="modal-foot"><button type="button" class="ghost flex-1 close-modal">Batal</button><button type="submit" id="btnSaveImport" class="primary flex-1"><i class="icon-cloud-upload"></i>Simpan Data</button></div>
         </form>
     </div>
 
     <!-- Modal jadwal -->
     <div id="examModal" role="dialog" aria-modal="true" aria-labelledby="examModalTitle" class="modal hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-center justify-center p-4">
         <form id="examForm" class="bg-white rounded-2xl px-5 sm:px-6 pt-5 w-full max-w-xl max-h-[92dvh] overflow-y-auto shadow-2xl space-y-3">
-            <div class="flex items-center justify-between mb-2"><h3 id="examModalTitle" class="text-lg font-extrabold text-slate-800"></h3><button type="button" class="icon-btn close-modal" aria-label="Tutup"><i class="fas fa-xmark"></i></button></div>
+            <div class="flex items-center justify-between mb-2"><div class="flex items-center gap-3"><span class="tile bg-indigo-100 text-indigo-600"><i class="icon-calendar-plus"></i></span><h3 id="examModalTitle" class="text-lg font-bold text-slate-900"></h3></div><button type="button" class="act-btn close-modal" aria-label="Tutup"><i class="icon-x"></i></button></div>
             <input type="hidden" id="exId">
-            <p class="group-title">1. Ujian</p>
+            <p class="group-title"><i class="icon-book-open"></i>Ujian</p>
             <div class="grid sm:grid-cols-2 gap-3">
                 <div><label class="label" for="exSubject">Mata Pelajaran</label><input id="exSubject" class="field" required maxlength="100" placeholder="Matematika"></div>
                 <div><label class="label" for="exTarget">Target Kelas</label><input id="exTarget" class="field" required maxlength="200" placeholder="9A, 9B" list="classOptions" aria-describedby="exTargetHint"></div>
@@ -482,7 +525,7 @@
             <datalist id="classOptions"></datalist>
             <p id="exTargetHint" class="hint">Pisahkan dengan koma. <b>ALL</b> = semua siswa, <b>9</b> = semua kelas 9, <b>9A</b> = satu kelas, <b>KRISTEN9</b> = kelompok di tingkat 9.</p>
             <div><label class="label" for="exLink">Link Ujian (Google Form, dll.)</label><input id="exLink" type="url" class="field" required placeholder="https://..."></div>
-            <p class="group-title pt-3">2. Waktu</p>
+            <p class="group-title !mt-5"><i class="icon-clock"></i>Waktu</p>
             <div class="grid grid-cols-2 gap-3">
                 <div class="col-span-2 sm:col-span-1"><label class="label" for="exDate">Tanggal</label><input id="exDate" type="date" class="field" required></div>
                 <div class="col-span-2 sm:col-span-1"><label class="label" for="exDuration">Durasi (menit)</label><input id="exDuration" type="number" inputmode="numeric" min="1" max="600" class="field" required placeholder="Contoh: 90"></div>
@@ -490,10 +533,10 @@
                 <div><label class="label" for="exEnd">Token Ditutup (WIB)</label><input id="exEnd" type="time" class="field" required></div>
             </div>
             <p class="hint">Jam di atas hanya membatasi kapan siswa bisa memasukkan token. <b>Setiap siswa mendapat durasi penuh sejak masuk.</b></p>
-            <p class="group-title pt-3">3. Token</p>
+            <p class="group-title !mt-5"><i class="icon-key-round"></i>Token</p>
             <div class="grid sm:grid-cols-2 gap-3">
-                <div><label class="label" for="exEntry">Token Masuk</label><div class="flex gap-1.5"><input id="exEntry" class="field uppercase font-mono" required minlength="3" maxlength="20"><button type="button" class="icon-btn border border-slate-300 shrink-0" data-random="exEntry" title="Acak token masuk" aria-label="Acak token masuk"><i class="fas fa-shuffle"></i></button></div></div>
-                <div><label class="label" for="exExit">Token Keluar</label><div class="flex gap-1.5"><input id="exExit" class="field uppercase font-mono" required minlength="3" maxlength="20"><button type="button" class="icon-btn border border-slate-300 shrink-0" data-random="exExit" title="Acak token keluar" aria-label="Acak token keluar"><i class="fas fa-shuffle"></i></button></div></div>
+                <div><label class="label" for="exEntry">Token Masuk</label><div class="flex gap-1.5"><input id="exEntry" class="field uppercase font-mono" required minlength="3" maxlength="20"><button type="button" class="act-btn border border-slate-300 shrink-0" data-random="exEntry" title="Acak token masuk" aria-label="Acak token masuk"><i class="icon-shuffle"></i></button></div></div>
+                <div><label class="label" for="exExit">Token Keluar</label><div class="flex gap-1.5"><input id="exExit" class="field uppercase font-mono" required minlength="3" maxlength="20"><button type="button" class="act-btn border border-slate-300 shrink-0" data-random="exExit" title="Acak token keluar" aria-label="Acak token keluar"><i class="icon-shuffle"></i></button></div></div>
             </div>
             <div class="modal-foot"><button type="button" class="ghost flex-1 close-modal">Batal</button><button type="submit" id="btnSaveExam" class="primary flex-1">Simpan Jadwal</button></div>
         </form>
@@ -502,8 +545,8 @@
     <!-- Konfirmasi -->
     <div id="confirmModal" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" class="modal hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] items-center justify-center p-4">
         <div class="bg-white rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl">
-            <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-50 text-rose-700 flex items-center justify-center text-xl"><i class="fas fa-triangle-exclamation"></i></div>
-            <h3 id="confirmTitle" class="text-lg font-extrabold text-slate-800 mt-3"></h3>
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-50 text-rose-700 flex items-center justify-center text-xl"><i class="icon-triangle-alert"></i></div>
+            <h3 id="confirmTitle" class="text-lg font-bold text-slate-800 mt-3"></h3>
             <p id="confirmText" class="text-sm text-slate-600 mt-2 leading-relaxed"></p>
             <div class="flex gap-2 mt-6"><button type="button" class="ghost flex-1 close-modal">Batal</button><button type="button" id="confirmOk" class="danger flex-1">Ya, lanjutkan</button></div>
         </div>
@@ -512,8 +555,8 @@
     <!-- Tingkatkan paket -->
     <div id="upgradeModal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" class="modal hidden fixed inset-0 bg-slate-900/60 z-[60] items-center justify-center p-4">
         <div class="bg-white rounded-2xl p-7 max-w-sm w-full text-center">
-            <i class="fas fa-lock text-3xl text-purple-600"></i>
-            <h2 id="upgradeModalTitle" class="text-lg font-extrabold text-slate-800 mt-3">Tingkatkan Paket</h2>
+            <i class="icon-lock text-3xl text-indigo-600"></i>
+            <h2 id="upgradeModalTitle" class="text-lg font-bold text-slate-800 mt-3">Tingkatkan Paket</h2>
             <p class="text-sm mt-2"><b id="upgradeFeature"></b> tersedia mulai paket <b id="upgradePlan"></b>. Hubungi pengelola untuk meningkatkan paket.</p>
             <a id="waUpgrade" class="flex items-center justify-center w-full min-h-[2.75rem] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm mt-5" target="_blank" rel="noopener"><i class="fab fa-whatsapp mr-2"></i>Tanya via WhatsApp</a>
             <button type="button" class="primary w-full mt-3 close-modal">Mengerti</button>
@@ -525,6 +568,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/config.js"></script>
     <script src="js/guru-common.js"></script>
-    <script src="js/guru.js?v=5"></script>
+    <script src="js/guru.js?v=6"></script>
 </body>
 </html>
