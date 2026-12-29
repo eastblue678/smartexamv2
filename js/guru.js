@@ -62,9 +62,11 @@ const schoolLines = account => [
 let messageTimer = null;
 function showMessage(text, isError = true) {
     const el = $('message');
-    el.textContent = text;
-    el.classList.remove('hidden', 'bg-rose-500', 'bg-emerald-500');
-    el.classList.add(isError ? 'bg-rose-500' : 'bg-emerald-500');
+    const icon = document.createElement('i');
+    icon.className = 'mr-2 fas ' + (isError ? 'fa-circle-exclamation' : 'fa-circle-check');
+    el.replaceChildren(icon, text);
+    el.classList.remove('hidden', 'bg-rose-600', 'bg-emerald-700');
+    el.classList.add(isError ? 'bg-rose-600' : 'bg-emerald-700');
     clearTimeout(messageTimer);
     messageTimer = setTimeout(() => el.classList.add('hidden'), 6000);
 }
@@ -86,8 +88,28 @@ async function rpc(name, args) {
 }
 
 function emptyRow(cols, text, icon = 'fa-inbox') {
-    return '<tr><td colspan="' + cols + '" class="py-12 text-center text-slate-400"><i class="fas ' + icon + ' text-2xl mb-2 block"></i><span class="text-xs font-semibold">' + esc(text) + '</span></td></tr>';
+    return '<tr><td colspan="' + cols + '" class="c-empty py-12 text-center text-slate-600"><i class="fas ' + icon + ' text-2xl mb-3 block text-slate-400"></i><span class="text-sm">' + esc(text) + '</span></td></tr>';
 }
+
+// Tombol di baris tabel: ikon saja di layar lebar, ikon dan tulisan di HP.
+// kind: '' biasa, 'red' menghapus data, 'wide' selalu bertulisan.
+function actionButton(attrs, icon, label, who, kind = '') {
+    return '<button type="button" class="icon-btn ' + kind + '" ' + attrs + ' title="' + label + '" aria-label="' + label + ': ' + esc(who) + '">'
+        + '<i class="fas ' + icon + '"></i><span class="act-text">' + label + '</span></button>';
+}
+
+function rowCheckbox(cls, value, checked, who) {
+    return '<td class="c-check"><label class="check"><input type="checkbox" class="' + cls + '" value="' + esc(value) + '"' + (checked ? ' checked' : '') + ' aria-label="Pilih ' + esc(who) + '"></label></td>';
+}
+
+// Panah halaman mati di ujung daftar.
+function renderPager(name, p) {
+    $(name + 'PageNo').textContent = p.current + ' / ' + p.pages;
+    $(name + 'Prev').disabled = p.current <= 1;
+    $(name + 'Next').disabled = p.current >= p.pages;
+}
+
+const targetLabel = target => String(target || '').trim().toUpperCase() === 'ALL' ? 'Semua siswa' : 'Kelas ' + target;
 
 function openModal(id) { $(id).classList.replace('hidden', 'flex'); }
 function closeModal(el) { (el.closest ? el.closest('.modal') : el).classList.replace('flex', 'hidden'); }
@@ -188,7 +210,7 @@ function setupShell() {
     Object.entries(PAGES).forEach(([key, item]) => {
         if (item.group && item.group !== lastGroup) {
             const p = document.createElement('p');
-            p.className = 'side-text px-3 pt-4 pb-1 text-[10px] font-black uppercase tracking-widest text-slate-400';
+            p.className = 'side-text px-3 pt-4 pb-1 text-xs font-semibold text-slate-500';
             p.textContent = item.group;
             nodes.push(p);
             lastGroup = item.group;
@@ -200,7 +222,7 @@ function setupShell() {
         button.title = item.label;
         button.className = 'menu-item' + (locked ? ' locked' : '');
         button.innerHTML = '<i class="fas ' + item.icon + ' menu-icon"></i><span class="side-text flex-1">' + esc(item.label) + '</span>'
-            + (locked ? '<i class="side-text fas fa-lock text-[10px]"></i>' : item.soon ? '<span class="side-text pill bg-slate-100 text-slate-400">Segera</span>' : '');
+            + (locked ? '<i class="side-text fas fa-lock text-xs"></i>' : item.soon ? '<span class="side-text pill bg-slate-100 text-slate-600">Segera</span>' : '');
         button.addEventListener('click', () => {
             if (locked) return openUpgrade(item);
             if (item.soon) return showMessage(item.label + ' sedang dikerjakan.', false);
@@ -216,7 +238,10 @@ function switchPage(key) {
     state.page = key;
     const item = PAGES[key];
     document.querySelectorAll('.page').forEach(el => el.classList.toggle('hidden', el.id !== 'page-' + key));
-    document.querySelectorAll('#menu .menu-item').forEach(el => el.classList.toggle('active', el.dataset.page === key));
+    document.querySelectorAll('#menu .menu-item').forEach(el => {
+        el.classList.toggle('active', el.dataset.page === key);
+        el.dataset.page === key ? el.setAttribute('aria-current', 'page') : el.removeAttribute('aria-current');
+    });
     $('pageTitle').textContent = item.label;
     $('pageSubtitle').textContent = item.subtitle || '';
     history.replaceState(null, '', '#' + key);
@@ -252,12 +277,11 @@ function setCollapsed(collapsed) {
 /* ---------- Dashboard ---------- */
 
 function statCard(label, value, note, icon, tone) {
-    return '<div class="card p-5 relative overflow-hidden">'
-        + '<div class="flex items-center gap-2"><div class="w-9 h-9 rounded-xl flex items-center justify-center ' + tone + '"><i class="fas ' + icon + '"></i></div>'
-        + '<span class="text-xs font-bold text-slate-500">' + esc(label) + '</span></div>'
-        + '<div class="text-3xl font-black text-slate-900 mt-3">' + esc(value) + '</div>'
-        + '<p class="text-[11px] font-semibold text-slate-400 mt-1">' + esc(note) + '</p>'
-        + '<i class="fas ' + icon + ' absolute -right-3 -bottom-3 text-6xl opacity-[.05]"></i></div>';
+    return '<div class="card p-4 md:p-5"><div class="flex items-start justify-between gap-2">'
+        + '<span class="text-sm font-semibold text-slate-700">' + esc(label) + '</span>'
+        + '<span class="hidden sm:flex w-9 h-9 shrink-0 rounded-lg items-center justify-center ' + tone + '"><i class="fas ' + icon + '"></i></span></div>'
+        + '<div class="text-3xl font-extrabold text-slate-900 mt-1 tabular-nums">' + esc(value) + '</div>'
+        + '<p class="text-[13px] text-slate-600 mt-1">' + esc(note) + '</p></div>';
 }
 
 function examStatus(exam) {
@@ -265,22 +289,26 @@ function examStatus(exam) {
     if (now < Date.parse(exam.start_time)) return ['Akan Datang', 'bg-sky-50 text-sky-700'];
     if (now <= Date.parse(exam.end_time)) return ['Berlangsung', 'bg-emerald-50 text-emerald-700'];
     // Token tidak bisa dipakai lagi, tetapi siswa yang sudah masuk bisa masih mengerjakan.
-    return ['Token Ditutup', 'bg-slate-100 text-slate-500'];
+    return ['Token Ditutup', 'bg-slate-100 text-slate-700'];
 }
 
 function usageBar(label, used, max, icon) {
     const pct = max ? Math.min(100, Math.round(used / max * 100)) : 0;
-    const color = pct >= 90 ? 'bg-rose-500' : pct >= 70 ? 'bg-amber-500' : 'bg-gradient-to-r from-violet-500 to-pink-500';
-    return '<div class="rounded-2xl border border-slate-100 p-4">'
-        + '<div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center"><i class="fas ' + icon + '"></i></div>'
-        + '<div><p class="text-xs font-bold text-slate-500">' + esc(label) + '</p><p class="text-sm font-extrabold text-slate-800">' + esc(used) + ' / ' + (max ?? '∞') + '</p></div></div>'
-        + '<div class="h-2 rounded-full bg-slate-100 mt-3 overflow-hidden"><div class="h-full rounded-full ' + color + '" style="width:' + (max ? pct : 4) + '%"></div></div>'
-        + '<p class="text-[11px] font-semibold text-slate-400 mt-1.5">' + (max ? pct + '% terpakai' : 'Tanpa batas') + '</p></div>';
+    const color = pct >= 90 ? 'bg-rose-500' : pct >= 70 ? 'bg-amber-500' : 'bg-violet-600';
+    return '<div><div class="flex items-baseline justify-between gap-3">'
+        + '<p class="text-sm font-semibold text-slate-700"><i class="fas ' + icon + ' text-slate-500 mr-2"></i>' + esc(label) + '</p>'
+        + '<p class="text-sm font-bold text-slate-900 tabular-nums">' + esc(used) + ' / ' + (max ?? '∞') + '</p></div>'
+        + '<div class="h-2 rounded-full bg-slate-100 mt-2 overflow-hidden"><div class="h-full rounded-full ' + color + '" style="width:' + (max ? pct : 4) + '%"></div></div>'
+        + '<p class="text-[13px] text-slate-600 mt-1.5">' + (max ? pct + '% terpakai' : 'Tanpa batas') + '</p></div>';
 }
 
 async function loadOverview() {
     const { account } = state;
     const plan = account.plan;
+    if (!$('statCards').innerHTML) {
+        $('statCards').innerHTML = '<div class="card h-32 animate-pulse"></div>'.repeat(4);
+        $('todayList').innerHTML = $('activityList').innerHTML = '<p class="py-8 text-center text-sm text-slate-600"><i class="fas fa-circle-notch fa-spin mr-2"></i>Memuat...</p>';
+    }
     let o;
     try {
         o = await rpc('guru_overview');
@@ -294,17 +322,17 @@ async function loadOverview() {
         statCard('Ujian Berlangsung', o.exams_running, o.exams_today + ' jadwal hari ini', 'fa-clipboard-check', 'bg-violet-50 text-violet-600'),
         statCard('Siswa Online', o.online, 'aktif 3 menit terakhir', 'fa-wifi', 'bg-emerald-50 text-emerald-600'),
         statCard('Pelanggaran', o.violations_today, 'tercatat hari ini', 'fa-triangle-exclamation', 'bg-amber-50 text-amber-600'),
-        statCard('Terblokir', o.blocked, 'sesi diblokir sistem', 'fa-shield-halved', 'bg-rose-50 text-rose-600')
+        statCard('Terblokir', o.blocked, 'sesi diblokir sistem', 'fa-shield-halved', 'bg-rose-50 text-rose-700')
     ].join('');
 
     $('todayList').innerHTML = o.today.length ? o.today.map(exam => {
         const [label, tone] = examStatus(exam);
-        return '<div class="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 p-3">'
-            + '<div class="flex items-center gap-3 min-w-0"><div class="w-10 h-10 shrink-0 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center"><i class="fas fa-book-open"></i></div>'
-            + '<div class="min-w-0"><p class="font-bold text-slate-800 truncate">' + esc(exam.subject) + '</p>'
-            + '<p class="text-xs text-slate-500">' + fmtTime(exam.start_time) + ' - ' + fmtTime(exam.end_time) + ' WIB · ' + esc(exam.target_class) + ' · ' + esc(exam.duration_minutes) + ' menit</p></div></div>'
+        return '<div class="flex items-start justify-between gap-3 py-3">'
+            + '<div class="min-w-0"><p class="font-bold text-slate-900">' + esc(exam.subject) + '</p>'
+            + '<p class="text-sm text-slate-700 mt-0.5">Token ' + fmtTime(exam.start_time) + ' - ' + fmtTime(exam.end_time) + ' WIB</p>'
+            + '<p class="text-sm text-slate-600">' + esc(targetLabel(exam.target_class)) + ' · ' + esc(exam.duration_minutes) + ' menit</p></div>'
             + '<span class="pill ' + tone + '">' + label + '</span></div>';
-    }).join('') : '<div class="py-10 text-center text-slate-400"><i class="fas fa-calendar-xmark text-2xl mb-2 block"></i><span class="text-xs font-semibold">Tidak ada ujian hari ini.</span></div>';
+    }).join('') : '<div class="py-10 text-center text-slate-600"><i class="fas fa-calendar-xmark text-2xl mb-3 block text-slate-400"></i><span class="text-sm">Tidak ada ujian hari ini.</span></div>';
 
     $('activityList').innerHTML = o.activity.length ? o.activity.map(a => {
         const isViolation = a.kind === 'violation';
@@ -314,8 +342,8 @@ async function loadOverview() {
             : esc(a.name) + ' ' + ({ ONLINE: 'sedang ujian', AWAY: 'meninggalkan layar', FINISHED: 'selesai ujian', BLOCKED: 'diblokir' }[a.status] || esc(a.status));
         const [cls, ...rest] = icon.split(' ');
         return '<div class="flex gap-3"><div class="w-8 h-8 shrink-0 rounded-lg flex items-center justify-center ' + rest.join(' ') + '"><i class="fas ' + cls + ' text-xs"></i></div>'
-            + '<div class="min-w-0"><p class="text-xs font-semibold text-slate-700">' + text + '</p><p class="text-[11px] text-slate-400">' + esc(a.subject || '') + ' · ' + timeAgo(a.at) + '</p></div></div>';
-    }).join('') : '<p class="text-xs text-slate-400 py-6 text-center">Belum ada aktivitas.</p>';
+            + '<div class="min-w-0"><p class="text-sm font-semibold text-slate-800">' + text + '</p><p class="text-[13px] text-slate-600">' + esc(a.subject || '') + ' · ' + timeAgo(a.at) + '</p></div></div>';
+    }).join('') : '<p class="text-sm text-slate-600 py-6 text-center">Belum ada aktivitas.</p>';
 
     $('planPeriod').textContent = account.plan_expires_at && plan.code !== 'free'
         ? 'Paket ' + plan.name + ' aktif sampai ' + new Date(new Date(account.plan_expires_at) - 1).toLocaleDateString('id-ID', { dateStyle: 'long', timeZone: TZ })
@@ -357,23 +385,23 @@ function renderStudents() {
     $('studentRows').innerHTML = p.slice.length ? p.slice.map(s => {
         const active = (s.account_status || 'ACTIVE').toUpperCase() !== 'INACTIVE';
         const blocked = isBlocked(s);
-        const checked = state.studentSelected.has(s.nisn) ? ' checked' : '';
         return '<tr>'
-            + '<td><input type="checkbox" class="student-check" value="' + esc(s.nisn) + '"' + checked + '></td>'
-            + '<td class="font-mono text-xs font-bold text-slate-600">' + esc(s.nisn) + '</td>'
-            + '<td><p class="font-bold text-slate-800">' + esc(s.full_name) + '</p><p class="text-xs text-slate-500">Kelas ' + esc(s.class_name || '-') + ' · Ruang ' + esc(s.room_name || '-') + (s.grade_level ? ' · Tingkat ' + esc(s.grade_level) : '') + '</p></td>'
-            + '<td class="text-xs text-slate-500">' + esc(s.description || '-') + '</td>'
-            + '<td>' + (blocked ? '<span class="pill bg-rose-50 text-rose-600"><i class="fas fa-ban"></i>Diblokir</span>'
-                : active ? '<span class="pill bg-emerald-50 text-emerald-700">Aktif</span>' : '<span class="pill bg-slate-100 text-slate-500">Nonaktif</span>') + '</td>'
-            + '<td class="text-right whitespace-nowrap">'
-            + (blocked ? '<button type="button" class="icon-btn" data-unblock="' + esc(s.nisn) + '" title="Buka blokir"><i class="fas fa-lock-open"></i></button>'
-                : active ? '<button type="button" class="icon-btn" data-student-off="' + esc(s.nisn) + '" title="Nonaktifkan"><i class="fas fa-user-slash"></i></button>'
-                      : '<button type="button" class="icon-btn" data-student-on="' + esc(s.nisn) + '" title="Aktifkan"><i class="fas fa-user-check"></i></button>')
-            + '<button type="button" class="icon-btn" data-student-edit="' + esc(s.nisn) + '" title="Edit"><i class="fas fa-pen"></i></button>'
-            + '<button type="button" class="icon-btn red" data-student-del="' + esc(s.nisn) + '" title="Hapus"><i class="fas fa-trash"></i></button></td></tr>';
-    }).join('') : emptyRow(6, state.students.length ? 'Tidak ada siswa yang cocok.' : 'Belum ada data siswa. Tambah atau import siswa.', 'fa-users');
+            + rowCheckbox('student-check', s.nisn, state.studentSelected.has(s.nisn), s.full_name)
+            + '<td class="c-info tabular-nums text-slate-700" data-label="ID Peserta">' + esc(s.nisn) + '</td>'
+            + '<td class="c-main"><p class="font-bold text-slate-900">' + esc(s.full_name) + '</p><p class="sub">Kelas ' + esc(s.class_name || '-') + ' · Ruang ' + esc(s.room_name || '-') + (s.grade_level ? ' · Tingkat ' + esc(s.grade_level) : '') + '</p></td>'
+            + '<td class="c-info text-slate-700' + (s.description ? '' : ' kosong') + '" data-label="Keterangan">' + esc(s.description || '-') + '</td>'
+            + '<td class="c-status">' + (blocked ? '<span class="pill bg-rose-50 text-rose-700"><i class="fas fa-ban"></i>Diblokir</span>'
+                : active ? '<span class="pill bg-emerald-50 text-emerald-700">Aktif</span>' : '<span class="pill bg-slate-100 text-slate-700">Nonaktif</span>') + '</td>'
+            + '<td class="c-act">'
+            + (blocked ? actionButton('data-unblock="' + esc(s.nisn) + '"', 'fa-lock-open', 'Buka blokir', s.full_name, 'wide')
+                : active ? actionButton('data-student-off="' + esc(s.nisn) + '"', 'fa-user-slash', 'Nonaktifkan', s.full_name)
+                      : actionButton('data-student-on="' + esc(s.nisn) + '"', 'fa-user-check', 'Aktifkan', s.full_name))
+            + actionButton('data-student-edit="' + esc(s.nisn) + '"', 'fa-pen', 'Edit', s.full_name)
+            + actionButton('data-student-del="' + esc(s.nisn) + '"', 'fa-trash', 'Hapus', s.full_name, 'red') + '</td></tr>';
+    }).join('') : emptyRow(6, state.students.length ? 'Tidak ada siswa yang cocok.' : 'Belum ada data siswa. Klik Tambah Siswa atau Impor Excel.', 'fa-users');
 
     $('studentInfo').textContent = pageInfo(p, rows.length, 'siswa') + ' · kuota ' + state.students.length + '/' + state.account.plan.max_students;
+    renderPager('student', p);
     $('checkAllStudents').checked = p.slice.length > 0 && p.slice.every(s => state.studentSelected.has(s.nisn));
     const n = state.studentSelected.size;
     $('btnDeleteStudents').classList.toggle('hidden', !n);
@@ -444,7 +472,11 @@ function filteredExams() {
 
 function renderExams() {
     const plan = state.account.plan;
-    document.querySelectorAll('[data-exam-filter]').forEach(b => b.className = 'px-3 py-1.5 rounded-lg ' + (b.dataset.examFilter === state.examFilter ? 'bg-purple-600 text-white' : 'text-slate-500'));
+    document.querySelectorAll('[data-exam-filter]').forEach(b => {
+        const on = b.dataset.examFilter === state.examFilter;
+        b.className = 'flex-1 sm:flex-none px-3 min-h-[2.5rem] md:min-h-[2rem] rounded-lg whitespace-nowrap ' + (on ? 'bg-violet-700 text-white' : 'text-slate-700 hover:bg-slate-100');
+        b.setAttribute('aria-pressed', on);
+    });
     $('examQuota').textContent = 'Jadwal tersimpan ' + state.exams.length + ' / ' + (plan.max_exams ?? '∞')
         + ' · maksimal ' + (plan.max_exams_per_day ?? '∞') + ' jadwal per hari (paket ' + plan.name + ')';
 
@@ -453,22 +485,22 @@ function renderExams() {
     state.examPage = p.current;
     $('examRows').innerHTML = p.slice.length ? p.slice.map(e => {
         const [label, tone] = examStatus(e);
-        const checked = state.examSelected.has(e.exam_id) ? ' checked' : '';
         return '<tr>'
-            + '<td><input type="checkbox" class="exam-check" value="' + esc(e.exam_id) + '"' + checked + '></td>'
-            + '<td><p class="font-bold text-slate-800">' + esc(e.subject) + '</p><p class="text-xs text-slate-500">Kelas ' + esc(e.target_class) + '</p></td>'
-            + '<td><p class="text-xs font-bold text-slate-700">' + fmtDay(e.start_time) + '</p><p class="text-xs text-slate-500">' + fmtTime(e.start_time) + ' - ' + fmtTime(e.end_time) + ' WIB</p></td>'
-            + '<td class="text-xs font-semibold">' + esc(e.duration_minutes) + ' menit</td>'
-            + '<td class="text-xs font-mono"><span class="pill bg-violet-50 text-violet-700" title="Token masuk">' + esc(e.entry_token) + '</span> <span class="pill bg-rose-50 text-rose-600" title="Token keluar">' + esc(e.exit_token) + '</span></td>'
-            + '<td><span class="pill ' + tone + '">' + label + '</span></td>'
-            + '<td class="text-right whitespace-nowrap">'
-            + '<a class="icon-btn" href="' + esc(/^https?:\/\//i.test(e.exam_link) ? e.exam_link : '#') + '" target="_blank" rel="noopener" title="Buka link soal"><i class="fas fa-up-right-from-square"></i></a>'
-            + '<button type="button" class="icon-btn" data-exam-copy="' + esc(e.exam_id) + '" title="Duplikat"><i class="fas fa-copy"></i></button>'
-            + '<button type="button" class="icon-btn" data-exam-edit="' + esc(e.exam_id) + '" title="Edit"><i class="fas fa-pen"></i></button>'
-            + '<button type="button" class="icon-btn red" data-exam-del="' + esc(e.exam_id) + '" title="Hapus"><i class="fas fa-trash"></i></button></td></tr>';
+            + rowCheckbox('exam-check', e.exam_id, state.examSelected.has(e.exam_id), e.subject)
+            + '<td class="c-main"><p class="font-bold text-slate-900">' + esc(e.subject) + '</p><p class="sub">' + esc(targetLabel(e.target_class)) + '</p></td>'
+            + '<td class="c-info" data-label="Token dibuka"><div><p class="font-semibold text-slate-800">' + fmtDay(e.start_time) + '</p><p class="sub">' + fmtTime(e.start_time) + ' - ' + fmtTime(e.end_time) + ' WIB</p></div></td>'
+            + '<td class="c-info whitespace-nowrap" data-label="Durasi">' + esc(e.duration_minutes) + ' menit</td>'
+            + '<td class="c-info" data-label="Token"><dl class="token"><dt>Masuk</dt><dd>' + esc(e.entry_token) + '</dd><dt>Keluar</dt><dd>' + esc(e.exit_token) + '</dd></dl></td>'
+            + '<td class="c-status"><span class="pill ' + tone + '">' + label + '</span></td>'
+            + '<td class="c-act">'
+            + '<a class="icon-btn" href="' + esc(/^https?:\/\//i.test(e.exam_link) ? e.exam_link : '#') + '" target="_blank" rel="noopener" title="Buka soal" aria-label="Buka soal: ' + esc(e.subject) + '"><i class="fas fa-up-right-from-square"></i><span class="act-text">Buka soal</span></a>'
+            + actionButton('data-exam-copy="' + esc(e.exam_id) + '"', 'fa-copy', 'Duplikat', e.subject)
+            + actionButton('data-exam-edit="' + esc(e.exam_id) + '"', 'fa-pen', 'Edit', e.subject)
+            + actionButton('data-exam-del="' + esc(e.exam_id) + '"', 'fa-trash', 'Hapus', e.subject, 'red') + '</td></tr>';
     }).join('') : emptyRow(7, state.exams.length ? 'Tidak ada jadwal untuk filter ini.' : 'Belum ada jadwal. Klik Buat Jadwal.', 'fa-calendar-xmark');
 
     $('examInfo').textContent = pageInfo(p, rows.length, 'jadwal');
+    renderPager('exam', p);
     $('checkAllExams').checked = p.slice.length > 0 && p.slice.every(e => state.examSelected.has(e.exam_id));
     const n = state.examSelected.size;
     $('btnDeleteExams').classList.toggle('hidden', !n);
@@ -528,10 +560,10 @@ async function loadLive() {
 }
 
 function sessionBadge(s) {
-    if (s.status === 'BLOCKED') return '<span class="pill bg-rose-50 text-rose-600"><i class="fas fa-ban"></i>Diblokir</span>';
-    if (s.status === 'FINISHED') return '<span class="pill bg-slate-100 text-slate-500"><i class="fas fa-flag-checkered"></i>Selesai</span>';
-    if (!isFresh(s)) return '<span class="pill bg-slate-100 text-slate-500"><i class="fas fa-plug-circle-xmark"></i>Terputus</span>';
-    if (s.status === 'AWAY') return '<span class="pill bg-amber-50 text-amber-700"><i class="fas fa-eye-slash"></i>Keluar layar</span>';
+    if (s.status === 'BLOCKED') return '<span class="pill bg-rose-50 text-rose-700"><i class="fas fa-ban"></i>Diblokir</span>';
+    if (s.status === 'FINISHED') return '<span class="pill bg-slate-100 text-slate-700"><i class="fas fa-flag-checkered"></i>Selesai</span>';
+    if (!isFresh(s)) return '<span class="pill bg-slate-100 text-slate-700"><i class="fas fa-plug-circle-xmark"></i>Terputus</span>';
+    if (s.status === 'AWAY') return '<span class="pill bg-amber-50 text-amber-800"><i class="fas fa-eye-slash"></i>Keluar layar</span>';
     return '<span class="pill bg-emerald-50 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Online</span>';
 }
 
@@ -548,11 +580,11 @@ const selectedSessions = () => filteredSessions().filter(s => state.sessionSelec
 function renderLive() {
     const all = state.sessions;
     const count = fn => all.filter(fn).length;
-    const mini = (label, value, tone) => '<div class="card p-4"><p class="text-[11px] font-bold text-slate-500">' + label + '</p><p class="text-2xl font-black ' + tone + '">' + value + '</p></div>';
-    $('liveStats').innerHTML = mini('Online', count(s => s.status === 'ONLINE' && isFresh(s)), 'text-emerald-600')
-        + mini('Keluar layar', count(s => s.status === 'AWAY' && isFresh(s)), 'text-amber-600')
+    const mini = (label, value, tone) => '<div class="px-2 py-3 sm:px-5 sm:py-4 text-center sm:text-left"><p class="text-2xl font-extrabold tabular-nums ' + tone + '">' + value + '</p><p class="text-xs sm:text-sm font-semibold text-slate-700 leading-tight">' + label + '</p></div>';
+    $('liveStats').innerHTML = mini('Online', count(s => s.status === 'ONLINE' && isFresh(s)), 'text-emerald-700')
+        + mini('Keluar layar', count(s => s.status === 'AWAY' && isFresh(s)), 'text-amber-700')
         + mini('Selesai', count(s => s.status === 'FINISHED'), 'text-slate-700')
-        + mini('Diblokir', count(s => s.status === 'BLOCKED'), 'text-rose-600');
+        + mini('Diblokir', count(s => s.status === 'BLOCKED'), 'text-rose-700');
 
     const rows = filteredSessions();
     const selected = selectedSessions().length;
@@ -560,15 +592,15 @@ function renderLive() {
     $('btnResetSessions').classList.toggle('hidden', !selected);
     $('btnResetSessions').querySelector('span').textContent = 'Reset Terpilih (' + selected + ')';
     $('liveRows').innerHTML = rows.length ? rows.map(s => '<tr>'
-        + '<td><input type="checkbox" class="session-check" value="' + esc(sessionKey(s)) + '"' + (state.sessionSelected.has(sessionKey(s)) ? ' checked' : '') + '></td>'
-        + '<td><p class="font-bold text-slate-800">' + esc(s.student_name) + '</p><p class="text-xs text-slate-500">' + esc(s.student_nisn) + ' · ' + esc(s.student_class || '-') + ' · ' + esc(s.room_name || '-') + '</p></td>'
-        + '<td class="text-xs font-semibold">' + esc(s.subject) + '</td>'
-        + '<td>' + sessionBadge(s) + '</td>'
-        + '<td class="text-xs text-slate-500">' + esc(s.device || '-') + '</td>'
-        + '<td class="text-xs text-slate-500">' + timeAgo(s.last_seen) + '</td>'
-        + '<td class="text-right whitespace-nowrap">'
-        + (s.status === 'BLOCKED' ? '<button type="button" class="icon-btn" data-unblock="' + esc(s.student_nisn) + '" title="Buka blokir"><i class="fas fa-lock-open"></i></button>' : '')
-        + '<button type="button" class="icon-btn red" data-session-reset="' + esc(s.student_nisn) + '" data-exam="' + esc(s.exam_id) + '" title="Reset sesi"><i class="fas fa-rotate-left"></i></button></td></tr>').join('')
+        + rowCheckbox('session-check', sessionKey(s), state.sessionSelected.has(sessionKey(s)), s.student_name)
+        + '<td class="c-main"><p class="font-bold text-slate-900">' + esc(s.student_name) + '</p><p class="sub">' + esc(s.student_nisn) + ' · ' + esc(s.student_class || '-') + ' · ' + esc(s.room_name || '-') + '</p></td>'
+        + '<td class="c-info text-slate-800" data-label="Mapel">' + esc(s.subject) + '</td>'
+        + '<td class="c-status">' + sessionBadge(s) + '</td>'
+        + '<td class="c-info text-slate-600" data-label="Perangkat">' + esc(s.device || '-') + '</td>'
+        + '<td class="c-info text-slate-600 whitespace-nowrap" data-label="Terlihat">' + timeAgo(s.last_seen) + '</td>'
+        + '<td class="c-act">'
+        + (s.status === 'BLOCKED' ? actionButton('data-unblock="' + esc(s.student_nisn) + '"', 'fa-lock-open', 'Buka blokir', s.student_name, 'wide') : '')
+        + actionButton('data-session-reset="' + esc(s.student_nisn) + '" data-exam="' + esc(s.exam_id) + '"', 'fa-rotate-left', 'Reset sesi', s.student_name, 'red') + '</td></tr>').join('')
         : emptyRow(7, all.length ? 'Tidak ada sesi yang cocok.' : 'Belum ada siswa yang masuk ujian.', 'fa-tower-broadcast');
 }
 
@@ -612,15 +644,15 @@ function renderViolations() {
     $('checkAllViolations').checked = rows.length > 0 && selected === rows.length;
     $('btnDeleteViolations').classList.toggle('hidden', !selected);
     $('btnDeleteViolations').querySelector('span').textContent = 'Hapus Terpilih (' + selected + ')';
-    $('btnPrintViolations').querySelector('span').textContent = 'Print Berita Acara' + (selected ? ' (' + selected + ')' : '');
+    $('btnPrintViolations').querySelector('span').textContent = 'Cetak Berita Acara' + (selected ? ' (' + selected + ')' : '');
     $('violationRows').innerHTML = rows.length ? rows.map(v => '<tr>'
-        + '<td><input type="checkbox" class="violation-check" value="' + esc(v.id) + '"' + (state.violationSelected.has(String(v.id)) ? ' checked' : '') + '></td>'
-        + '<td class="text-xs"><p class="font-bold text-slate-700">' + fmtTime(v.created_at) + ' WIB</p><p class="text-slate-400">' + fmtDay(v.created_at) + '</p></td>'
-        + '<td><p class="font-bold text-slate-800">' + esc(v.student_name) + '</p><p class="text-xs text-slate-500">' + esc(v.student_nisn) + ' · ' + esc(v.student_class || '-') + ' · ' + esc(v.student_room || '-') + '</p></td>'
-        + '<td class="text-xs font-semibold">' + esc(v.subject) + '</td>'
-        + '<td><span class="text-xs font-semibold text-slate-700">' + esc(v.violation_type) + '</span> '
-        + (v.action_taken === 'BLOCKED' ? '<span class="pill bg-rose-50 text-rose-600">Diblokir</span>' : '<span class="pill bg-amber-50 text-amber-700">Peringatan</span>') + '</td>'
-        + '<td class="text-right">' + (v.action_taken === 'BLOCKED' ? '<button type="button" class="icon-btn" data-unblock="' + esc(v.student_nisn) + '" title="Buka blokir siswa"><i class="fas fa-lock-open"></i></button>' : '') + '</td></tr>').join('')
+        + rowCheckbox('violation-check', v.id, state.violationSelected.has(String(v.id)), 'pelanggaran ' + v.student_name)
+        + '<td class="c-info" data-label="Waktu"><div><p class="font-semibold text-slate-800">' + fmtTime(v.created_at) + ' WIB</p><p class="sub">' + fmtDay(v.created_at) + '</p></div></td>'
+        + '<td class="c-main"><p class="font-bold text-slate-900">' + esc(v.student_name) + '</p><p class="sub">' + esc(v.student_nisn) + ' · ' + esc(v.student_class || '-') + ' · ' + esc(v.student_room || '-') + '</p></td>'
+        + '<td class="c-info text-slate-800" data-label="Mapel">' + esc(v.subject) + '</td>'
+        + '<td class="c-info" data-label="Pelanggaran"><div class="flex flex-wrap items-center gap-x-2 gap-y-1"><span class="font-semibold text-slate-800">' + esc(v.violation_type) + '</span> '
+        + (v.action_taken === 'BLOCKED' ? '<span class="pill bg-rose-50 text-rose-700">Diblokir</span>' : '<span class="pill bg-amber-50 text-amber-800">Peringatan</span>') + '</div></td>'
+        + '<td class="c-act">' + (v.action_taken === 'BLOCKED' ? actionButton('data-unblock="' + esc(v.student_nisn) + '"', 'fa-lock-open', 'Buka blokir', v.student_name, 'wide') : '') + '</td></tr>').join('')
         : emptyRow(6, state.violations.length ? 'Tidak ada pelanggaran untuk filter ini.' : 'Belum ada pelanggaran tercatat.', 'fa-shield-halved');
 }
 
@@ -682,7 +714,7 @@ async function loadSettings() {
         ['Paket', plan.name + (account.plan_expires_at && plan.code !== 'free' ? ' (sampai ' + new Date(new Date(account.plan_expires_at) - 1).toLocaleDateString('id-ID', { dateStyle: 'long', timeZone: TZ }) + ')' : '')],
         ['Login', account.npsn + ' + password']
     ];
-    $('profileList').innerHTML = rows.map(([k, v]) => '<dt class="text-xs font-bold text-slate-400">' + k + '</dt><dd class="col-span-2 font-semibold text-slate-700">' + esc(v) + '</dd>').join('');
+    $('profileList').innerHTML = rows.map(([k, v]) => '<dt class="text-slate-600">' + k + '</dt><dd class="col-span-2 font-semibold text-slate-900">' + esc(v) + '</dd>').join('');
     $('waProfile').href = waLink(['Halo Admin Smart Exam, kami ingin mengubah data / password akun.', ...schoolLines(account)]);
 
     const canEdit = hasFeature('exam_settings');
@@ -692,6 +724,7 @@ async function loadSettings() {
     [...$('settingsForm').elements].forEach(el => el.disabled = !canEdit);
     $('setMultiDevice').disabled = !canEdit || !canMulti;
     $('btnSaveSettings').innerHTML = canEdit ? '<i class="fas fa-floppy-disk"></i>Simpan Pengaturan' : '<i class="fas fa-lock"></i>Tersedia di paket Plus';
+    $('btnSaveSettings').className = (canEdit ? 'primary' : 'ghost') + ' w-full';
     $('btnSaveSettings').disabled = false;
     $('btnSaveSettings').dataset.locked = canEdit ? '' : '1';
 
@@ -768,6 +801,8 @@ function bindEvents() {
     // Sidebar
     $('btnMenu').addEventListener('click', () => { $('sidebar').classList.remove('-translate-x-full'); $('sideBackdrop').classList.remove('hidden'); });
     $('sideBackdrop').addEventListener('click', closeSidebarMobile);
+    $('btnCloseMenu').addEventListener('click', closeSidebarMobile);
+    $('message').addEventListener('click', () => $('message').classList.add('hidden'));
     $('btnCollapse').addEventListener('click', () => setCollapsed(true));
     $('btnExpand').addEventListener('click', () => setCollapsed(false));
     if (localStorage.getItem('smartexam-guru-sidebar') === 'collapsed' && innerWidth >= 768) setCollapsed(true);
@@ -933,7 +968,12 @@ function bindEvents() {
 
     // Pantau langsung & pelanggaran
     $('liveSearch').addEventListener('input', renderLive);
-    $('btnLiveRefresh').addEventListener('click', loadLive);
+    $('btnLiveRefresh').addEventListener('click', async () => {
+        const icon = $('btnLiveRefresh').querySelector('i');
+        icon.classList.add('fa-spin');
+        await loadLive();
+        icon.classList.remove('fa-spin');
+    });
     $('checkAllSessions').addEventListener('change', e => {
         filteredSessions().forEach(s => e.target.checked ? state.sessionSelected.add(sessionKey(s)) : state.sessionSelected.delete(sessionKey(s)));
         renderLive();
