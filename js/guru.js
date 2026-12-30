@@ -236,7 +236,7 @@ function setupShell() {
     const plan = account.plan;
     $('sideSchool').textContent = account.school_name;
     $('planBadge').innerHTML = '<i class="icon-crown text-sm"></i>Paket ' + esc(plan.name);
-    $('planBadge').className = 'inline-flex items-center gap-2 rounded-full border shadow-sm px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide whitespace-nowrap ' + (PLAN_STYLE[plan.code] || PLAN_STYLE.free);
+    $('planBadge').className = 'inline-flex items-center gap-2 rounded-full border shadow-sm px-3 py-1.5 text-[.75rem] font-bold uppercase tracking-wide whitespace-nowrap ' + (PLAN_STYLE[plan.code] || PLAN_STYLE.free);
 
     let lastGroup = null;
     const nodes = [];
@@ -342,7 +342,7 @@ function statCard(label, value, note, icon, tone) {
         + '<span class="tile ' + tile + '"><i class="' + icon + '"></i></span>'
         + '<span class="tag hidden sm:inline-flex ' + tag + '">' + esc(label) + '</span></div>'
         + '<div class="text-3xl font-black tracking-tight mt-3 ' + number + '">' + esc(value) + '</div>'
-        + '<p class="text-[13px] text-slate-600 mt-1"><b class="sm:hidden block text-slate-800">' + esc(label) + '</b>' + esc(note) + '</p>'
+        + '<p class="text-[.8125rem] text-slate-600 mt-1"><b class="sm:hidden block text-slate-800">' + esc(label) + '</b>' + esc(note) + '</p>'
         + '<i class="ghost-icon ' + icon + '" aria-hidden="true"></i></div>';
 }
 
@@ -360,7 +360,7 @@ function usageBar(label, used, max, icon) {
     return '<div class="rounded-2xl border border-slate-200 p-4"><div class="flex items-center gap-3">'
         + '<span class="tile bg-purple-50 text-purple-600"><i class="' + icon + '"></i></span>'
         + '<div class="min-w-0 flex-1"><p class="text-sm font-bold text-slate-900">' + esc(label) + '</p>'
-        + '<p class="text-[13px] text-slate-500">' + esc(used) + ' / ' + (max ?? '∞') + '</p></div>'
+        + '<p class="text-[.8125rem] text-slate-500">' + esc(used) + ' / ' + (max ?? '∞') + '</p></div>'
         + '<span class="text-sm font-bold text-purple-600">' + (max ? pct + '%' : 'Tanpa batas') + '</span></div>'
         + '<div class="h-2 rounded-full bg-slate-100 mt-3 overflow-hidden"><div class="h-full rounded-full ' + color + '" style="width:' + (max ? pct : 4) + '%"></div></div></div>';
 }
@@ -390,31 +390,31 @@ async function loadOverview() {
 
     $('todayList').innerHTML = o.today.length ? o.today.map(exam => {
         const [label, tone] = examStatus(exam);
-        return '<div class="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3">' + subjectTile(exam.subject)
+        return '<div class="shrink-0 flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3">' + subjectTile(exam.subject)
             + '<div class="min-w-0 flex-1"><div class="flex items-start justify-between gap-2"><p class="font-bold text-slate-900">' + esc(exam.subject) + '</p>'
             + '<span class="pill ' + tone + '">' + label + '</span></div>'
-            + '<p class="text-[13px] text-slate-600 mt-0.5">Token ' + fmtTime(exam.start_time) + ' - ' + fmtTime(exam.end_time) + ' WIB</p>'
-            + '<p class="text-[13px] text-slate-600">' + esc(targetLabel(exam.target_class)) + ' · ' + esc(exam.duration_minutes) + ' menit</p></div></div>';
-    }).join('') : '<div class="py-10 text-center text-slate-600 rounded-2xl border border-dashed border-slate-300"><i class="icon-calendar-x text-3xl mb-3 !block text-purple-300"></i><span class="text-sm">Tidak ada ujian hari ini.</span></div>';
+            + '<p class="text-[.8125rem] text-slate-600 mt-0.5">Token ' + fmtTime(exam.start_time) + ' - ' + fmtTime(exam.end_time) + ' WIB</p>'
+            + '<p class="text-[.8125rem] text-slate-600">' + esc(targetLabel(exam.target_class)) + ' · ' + esc(exam.duration_minutes) + ' menit</p></div></div>';
+    }).join('') : '<div class="flex-1 flex flex-col items-center justify-center py-10 text-center text-slate-600 rounded-2xl border border-dashed border-slate-300"><i class="icon-calendar-x text-3xl mb-3 !block text-purple-300"></i><span class="text-sm">Tidak ada ujian hari ini.</span></div>';
 
-    $('activityList').innerHTML = o.activity.length ? o.activity.map(a => {
+    $('activityList').innerHTML = o.activity.length ? o.activity.slice(0, 3).map(a => {
         const isViolation = a.kind === 'violation';
         const icon = isViolation ? (a.status === 'BLOCKED' ? 'icon-ban text-rose-600 bg-rose-100' : 'icon-triangle-alert text-amber-700 bg-amber-100')
             : a.status === 'FINISHED' ? 'icon-circle-check text-emerald-700 bg-emerald-100' : 'icon-user-check text-violet-600 bg-violet-100';
         const text = isViolation ? esc(a.name) + ': ' + esc(a.detail)
             : esc(a.name) + ' ' + ({ ONLINE: 'sedang ujian', AWAY: 'meninggalkan layar', FINISHED: 'selesai ujian', BLOCKED: 'diblokir' }[a.status] || esc(a.status));
         const [cls, ...rest] = icon.split(' ');
-        return '<div class="flex items-start gap-3"><span class="tile sm ' + rest.join(' ') + '"><i class="' + cls + '"></i></span>'
-            + '<div class="min-w-0"><p class="text-sm font-semibold text-slate-800">' + text + '</p><p class="text-[13px] text-slate-500">' + esc(a.subject || '') + ' · ' + timeAgo(a.at) + '</p></div></div>';
-    }).join('') : '<p class="text-sm text-slate-600 py-6 text-center">Belum ada aktivitas.</p>';
+        return '<div class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3"><span class="tile sm ' + rest.join(' ') + '"><i class="' + cls + '"></i></span>'
+            + '<div class="min-w-0"><p class="text-sm font-semibold text-slate-800">' + text + '</p><p class="text-[.8125rem] text-slate-500">' + esc(a.subject || '') + ' · ' + timeAgo(a.at) + '</p></div></div>';
+    }).join('') : '<div class="row-span-3 flex flex-col items-center justify-center py-10 text-center text-slate-600 rounded-2xl border border-dashed border-slate-300"><i class="icon-activity text-3xl mb-3 !block text-purple-300"></i><span class="text-sm">Belum ada aktivitas.</span></div>';
 
     $('planPeriod').textContent = account.plan_expires_at && plan.code !== 'free'
         ? 'Paket ' + plan.name + ' aktif sampai ' + new Date(new Date(account.plan_expires_at) - 1).toLocaleDateString('id-ID', { dateStyle: 'long', timeZone: TZ })
         : 'Paket ' + plan.name;
     $('usageList').innerHTML = [
         usageBar('Data Siswa', o.students, plan.max_students, 'icon-database'),
-        usageBar('Jadwal Tersimpan', o.exams, plan.max_exams, 'icon-calendar-days'),
-        usageBar('Jadwal Hari Ini', o.exams_today === '-' ? 0 : o.exams_today, plan.max_exams_per_day, 'icon-calendar-check')
+        usageBar('Jadwal', o.exams, plan.max_exams, 'icon-calendar-days'),
+        usageBar('Data Sesi', o.sessions ?? '-', null, 'icon-monitor-check') // '-' = db/011 belum dijalankan
     ].join('');
 }
 
@@ -696,7 +696,7 @@ function renderLive() {
     const mini = (label, value, tone, icon) => {
         const [card, tile, , number] = TONE[tone];
         return '<div class="stat !p-2.5 md:!p-4 ' + card + '"><div class="flex items-center gap-3"><span class="tile !hidden md:!inline-flex ' + tile + '"><i class="' + icon + '"></i></span>'
-            + '<div class="w-full text-center md:text-left"><p class="text-2xl font-black tracking-tight ' + number + '">' + value + '</p><p class="text-xs md:text-[13px] font-medium text-slate-600 leading-tight">' + label + '</p></div></div>'
+            + '<div class="w-full text-center md:text-left"><p class="text-2xl font-black tracking-tight ' + number + '">' + value + '</p><p class="text-xs md:text-[.8125rem] font-medium text-slate-600 leading-tight">' + label + '</p></div></div>'
             + '<i class="ghost-icon !hidden md:!inline-block ' + icon + '" aria-hidden="true"></i></div>';
     };
     $('liveStats').innerHTML = mini('Online', count(s => s.status === 'ONLINE' && isFresh(s)), 'emerald', 'icon-wifi')
@@ -866,7 +866,7 @@ async function loadSettings() {
         ['Login', account.npsn + ' + password', 'icon-key-round']
     ];
     $('profileList').innerHTML = rows.map(([k, v, icon]) => '<div class="flex items-center gap-3 py-3 border-b border-slate-100 last:border-0"><span class="tile sm bg-purple-50 text-purple-600"><i class="' + icon + '"></i></span>'
-        + '<div class="min-w-0"><dt class="text-[13px] text-slate-500">' + k + '</dt><dd class="text-sm font-bold text-slate-800">' + esc(v) + '</dd></div></div>').join('');
+        + '<div class="min-w-0"><dt class="text-[.8125rem] text-slate-500">' + k + '</dt><dd class="text-sm font-bold text-slate-800">' + esc(v) + '</dd></div></div>').join('');
     $('waProfile').href = waLink(['Halo Admin Smart Exam, kami ingin mengubah data / password akun.', ...schoolLines(account)]);
 
     const canEdit = hasFeature('exam_settings');
