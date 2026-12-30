@@ -13,6 +13,13 @@
     <style>
         /* Warna dasar, tombol utama, dan warna aktif/hover mengikuti halaman login (index.html). */
         :root { --utama:linear-gradient(to right,#7c3aed,#9333ea,#ec4899); }
+        /* Semua ukuran memakai rem, jadi angka ini mengecilkan seluruh dashboard secara proporsional. Cetakan tidak ikut. */
+        @media screen { html { font-size:90%; } }
+        /* HP: kolom isian tetap 16px supaya iPhone tidak memperbesar layar, tombol tetap mudah disentuh. */
+        @media screen and (max-width:767px) {
+            input.field, select.field, textarea.field { font-size:16px !important; }
+            .act-btn, .primary, .ghost, .danger, .danger-quiet, .field, .menu-item { min-height:44px !important; }
+        }
         body { font-family:'Plus Jakarta Sans', sans-serif; background:#f1f5f9; }
         .glow { position:fixed; width:70vw; height:70vw; filter:blur(120px); opacity:.4; z-index:-1; pointer-events:none; }
         .glow.satu { top:-20%; left:-20%; background:linear-gradient(135deg,#a5b4fc,#e879f9); }
@@ -74,7 +81,7 @@
         .card { background:#fff; border:1px solid #e2e8f0; border-radius:1.15rem; box-shadow:0 1px 3px rgb(15 23 42 / .05); }
         .tile { display:inline-flex; align-items:center; justify-content:center; flex:none; width:2.5rem; height:2.5rem; border-radius:.75rem; font-size:1.15rem; }
         .tile.sm { width:2.15rem; height:2.15rem; border-radius:.65rem; font-size:1rem; }
-        .tag { display:inline-flex; align-items:center; gap:.35rem; padding:.3rem .55rem; border-radius:.5rem; font-size:.6875rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; white-space:nowrap; }
+        .tag { display:inline-flex; align-items:center; gap:.35rem; padding:.3rem .55rem; border-radius:.5rem; font-size:.75rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; white-space:nowrap; }
         .stat { position:relative; overflow:hidden; border-radius:1.15rem; border:1px solid; padding:1rem; box-shadow:0 1px 3px rgb(15 23 42 / .05); }
         .stat .ghost-icon { position:absolute; right:.6rem; bottom:-.55rem; font-size:3.4rem; opacity:.09; pointer-events:none; }
         .sec-head { display:flex; align-items:center; gap:.75rem; padding-bottom:1rem; margin-bottom:1rem; border-bottom:1px solid #f1f5f9; }
@@ -252,7 +259,7 @@
                     <div class="flex items-start gap-3">
                         <button type="button" id="btnMenu" class="md:hidden act-btn shrink-0 bg-white border border-slate-300" aria-label="Buka menu"><i class="icon-menu"></i></button>
                         <div>
-                            <div class="hidden md:flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                            <div class="hidden md:flex items-center gap-1.5 text-[.75rem] font-bold uppercase tracking-wider text-slate-600 mb-1">
                                 <span>Smart Exam</span><i class="icon-chevron-right text-slate-500"></i><span class="text-purple-700">Panel Guru</span>
                             </div>
                             <h1 id="pageTitle" class="text-xl md:text-[1.65rem] font-extrabold tracking-tight text-slate-800 leading-tight">Dashboard</h1>
@@ -261,7 +268,7 @@
                     </div>
                     <div class="hidden md:flex items-center gap-2">
                         <span id="planBadge" class="pill"></span>
-                        <span class="inline-flex items-center gap-2 rounded-full bg-white border border-slate-200 shadow-sm px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide whitespace-nowrap text-slate-600"><span class="live-dot"></span>Sistem Online</span>
+                        <span class="inline-flex items-center gap-2 rounded-full bg-white border border-slate-200 shadow-sm px-3 py-1.5 text-[.75rem] font-bold uppercase tracking-wide whitespace-nowrap text-slate-600"><span class="live-dot"></span>Sistem Online</span>
                     </div>
                 </header>
 
@@ -272,7 +279,7 @@
                         <div class="card p-4 md:p-5 lg:col-span-2">
                             <div class="sec-head">
                                 <span class="tile bg-purple-100 text-purple-600"><i class="icon-calendar-check"></i></span>
-                                <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900">Ujian Hari Ini</h3><p class="text-[13px] text-slate-500">Jadwal yang dibuka hari ini.</p></div>
+                                <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900">Ujian Hari Ini</h3><p class="text-[.8125rem] text-slate-500">Jadwal yang dibuka hari ini.</p></div>
                                 <button type="button" class="act-btn wide" data-go="exams">Lihat Semua</button>
                             </div>
                             <div id="todayList" class="space-y-2.5"></div>
@@ -280,7 +287,7 @@
                         <div class="card p-4 md:p-5">
                             <div class="sec-head">
                                 <span class="tile bg-violet-100 text-violet-600"><i class="icon-activity"></i></span>
-                                <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900">Aktivitas Terbaru</h3><p class="text-[13px] text-slate-500">Sesi dan pelanggaran terakhir.</p></div>
+                                <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900">Aktivitas Terbaru</h3><p class="text-[.8125rem] text-slate-500">Sesi dan pelanggaran terakhir.</p></div>
                             </div>
                             <div id="activityList" class="space-y-4"></div>
                         </div>
@@ -288,7 +295,7 @@
                     <div class="card p-4 md:p-5">
                         <div class="sec-head flex-wrap">
                             <span class="tile bg-amber-100 text-amber-700"><i class="icon-crown"></i></span>
-                            <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900">Ringkasan Paket</h3><p class="text-[13px] text-slate-500">Penggunaan kuota paket sekolah.</p></div>
+                            <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900">Ringkasan Paket</h3><p class="text-[.8125rem] text-slate-500">Penggunaan kuota paket sekolah.</p></div>
                             <p id="planPeriod" class="tag w-full sm:w-auto justify-center !normal-case !tracking-normal !text-xs bg-purple-50 text-purple-700"></p>
                         </div>
                         <div id="usageList" class="grid sm:grid-cols-3 gap-3 md:gap-4"></div>
@@ -369,7 +376,7 @@
                 <section id="page-live" class="page hidden space-y-4">
                     <div class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-emerald-200 bg-gradient-to-r from-white via-emerald-50 to-white px-4 py-2.5 shadow-sm">
                         <span class="flex items-center gap-3 w-full sm:w-auto sm:flex-1 text-sm font-semibold text-slate-800"><span class="live-dot shrink-0"></span>Diperbarui otomatis tiap 15 detik</span>
-                        <span class="mr-auto sm:mr-0 text-[13px] text-slate-600">Terakhir <span id="liveUpdated" class="tabular-nums">-</span></span>
+                        <span class="mr-auto sm:mr-0 text-[.8125rem] text-slate-600">Terakhir <span id="liveUpdated" class="tabular-nums">-</span></span>
                         <button type="button" id="btnLiveRefresh" class="ghost"><i class="icon-rotate-cw"></i>Muat Ulang</button>
                     </div>
                     <div class="grid grid-cols-4 gap-2 md:gap-4" id="liveStats"></div>
@@ -436,13 +443,13 @@
                     <div class="grid lg:grid-cols-2 gap-4 md:gap-6">
                         <div class="card p-5 md:p-6 flex flex-col">
                             <div class="sec-head"><span class="tile bg-purple-100 text-purple-600"><i class="icon-school"></i></span>
-                                <div class="min-w-0"><h3 class="font-bold text-slate-900">Profil Sekolah</h3><p class="text-[13px] text-slate-500">Hubungi pengelola untuk mengubah data atau password.</p></div></div>
+                                <div class="min-w-0"><h3 class="font-bold text-slate-900">Profil Sekolah</h3><p class="text-[.8125rem] text-slate-500">Hubungi pengelola untuk mengubah data atau password.</p></div></div>
                             <dl id="profileList" class="flex-1 flex flex-col justify-between"></dl>
                             <a id="waProfile" target="_blank" rel="noopener" class="ghost w-full mt-5"><i class="fab fa-whatsapp text-emerald-500"></i>Hubungi Pengelola</a>
                         </div>
                         <div class="card p-5 md:p-6 flex flex-col">
                             <div class="sec-head"><span class="tile bg-rose-100 text-rose-600"><i class="icon-shield-check"></i></span>
-                                <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900">Keamanan Ujian</h3><p class="text-[13px] text-slate-500">Berlaku untuk semua ujian sekolah ini.</p></div>
+                                <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900">Keamanan Ujian</h3><p class="text-[.8125rem] text-slate-500">Berlaku untuk semua ujian sekolah ini.</p></div>
                                 <span id="settingsLock" class="hidden pill bg-slate-100 text-slate-500"><i class="icon-lock"></i>Plus</span>
                             </div>
                             <form id="settingsForm" class="flex-1 flex flex-col gap-5">
@@ -539,7 +546,7 @@
     <!-- Modal kop berita acara -->
     <div id="letterheadModal" role="dialog" aria-modal="true" aria-labelledby="letterheadTitle" class="modal hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-center justify-center p-4">
         <form id="letterheadForm" class="bg-white rounded-2xl px-5 sm:px-6 pt-5 w-full max-w-lg max-h-[92dvh] overflow-y-auto shadow-2xl space-y-4">
-            <div class="flex items-center justify-between gap-3"><div class="flex items-center gap-3"><span class="tile bg-purple-100 text-purple-600"><i class="icon-file-badge"></i></span><div><h3 id="letterheadTitle" class="text-lg font-bold text-slate-900">Kop Berita Acara</h3><p class="text-[13px] text-slate-500">Tampil di bagian atas. Bagian yang kosong tidak dicetak.</p></div></div><button type="button" class="act-btn close-modal" aria-label="Tutup"><i class="icon-x"></i></button></div>
+            <div class="flex items-center justify-between gap-3"><div class="flex items-center gap-3"><span class="tile bg-purple-100 text-purple-600"><i class="icon-file-badge"></i></span><div><h3 id="letterheadTitle" class="text-lg font-bold text-slate-900">Kop Berita Acara</h3><p class="text-[.8125rem] text-slate-500">Tampil di bagian atas. Bagian yang kosong tidak dicetak.</p></div></div><button type="button" class="act-btn close-modal" aria-label="Tutup"><i class="icon-x"></i></button></div>
             <div><label class="label" for="kopDepartment">Dinas / Yayasan</label><input id="kopDepartment" class="field" maxlength="150" placeholder="Misal: Dinas Pendidikan Kota Malang"></div>
             <div><label class="label" for="kopAddress">Alamat</label><input id="kopAddress" class="field" maxlength="250"></div>
             <div class="grid sm:grid-cols-2 gap-3">
@@ -616,6 +623,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/config.js"></script>
     <script src="js/guru-common.js"></script>
-    <script src="js/guru.js?v=9"></script>
+    <script src="js/guru.js?v=10"></script>
 </body>
 </html>
