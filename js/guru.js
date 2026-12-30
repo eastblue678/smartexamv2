@@ -27,12 +27,14 @@ const PLAN_STYLE = {
     ultra: 'bg-pink-50 text-pink-700 border-pink-200'
 };
 
-// Paket berikutnya untuk ajakan upgrade. Paket tertinggi tidak punya.
-const NEXT_PLAN = {
-    free: ['Plus', 'Log pelanggaran, berita acara, dan kuota 300 siswa.'],
-    plus: ['Pro', 'Pantau langsung, foto siswa, dan jadwal tanpa batas.'],
-    pro: ['Ultra', 'Jumlah siswa tanpa batas dan impor 1.000 data sekaligus.']
-};
+// Isi paket untuk peringatan batas, urut dari yang terendah. null = tanpa batas.
+// Samakan dengan tabel plans (db/010).
+const UPGRADES = [
+    { code: 'free' },
+    { code: 'plus', name: 'Plus', students: 300, exams: 5, perDay: 4, note: '300 siswa, 5 jadwal ujian, log pelanggaran, dan berita acara.' },
+    { code: 'pro', name: 'Pro', students: 500, exams: null, perDay: null, note: '500 siswa, jadwal tanpa batas, pantau langsung, dan foto siswa.' },
+    { code: 'ultra', name: 'Ultra', students: null, exams: null, perDay: null, note: 'Siswa dan jadwal tanpa batas, impor 1.000 data sekaligus.' }
+];
 
 // Warna kartu angka: [kartu, kotak ikon, label, angka]
 const TONE = {
@@ -228,20 +230,12 @@ async function route() {
 
 /* ---------- Kerangka: sidebar, header ---------- */
 
-const nextPlanName = () => NEXT_PLAN[state.account.plan.code]?.[0] || 'Ultra';
-
 function setupShell() {
     const { account } = state;
     const plan = account.plan;
     $('sideSchool').textContent = account.school_name;
     $('planBadge').innerHTML = '<i class="icon-crown text-sm"></i>Paket ' + esc(plan.name);
     $('planBadge').className = 'inline-flex items-center gap-2 rounded-full border shadow-sm px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide whitespace-nowrap ' + (PLAN_STYLE[plan.code] || PLAN_STYLE.free);
-
-    const upgradeLink = waLink(['Halo Admin Smart Exam, kami ingin meningkatkan paket ke ' + nextPlanName() + '.', ...schoolLines(account)]);
-    $('upgradeCard').classList.toggle('hidden', !NEXT_PLAN[plan.code]);
-    $('upgradeTarget').textContent = nextPlanName();
-    $('upgradeText').textContent = NEXT_PLAN[plan.code]?.[1] || '';
-    $('waUpgradeCard').href = upgradeLink;
 
     let lastGroup = null;
     const nodes = [];
@@ -292,14 +286,40 @@ function switchPage(key) {
        violations: loadViolations, settings: loadSettings })[key]?.();
 }
 
-function openUpgrade(item) {
-    $('upgradeFeature').textContent = item.label;
-    $('upgradePlan').textContent = item.plan;
-    $('waUpgrade').href = waLink([
-        'Halo Admin Smart Exam, kami tertarik dengan paket ' + item.plan + ' (' + item.label + ').',
-        ...schoolLines(state.account)
-    ]);
+const upgradeLink = (planName, reason) => waLink([
+    'Halo Admin Smart Exam, kami tertarik dengan paket ' + planName + ' (' + reason + ').',
+    ...schoolLines(state.account)
+]);
+
+// Paket terendah di atas paket sekolah yang cukup untuk kebutuhan ini.
+function planFor(key, need) {
+    const current = UPGRADES.findIndex(p => p.code === state.account.plan.code);
+    return UPGRADES.slice(current + 1).find(p => p.name && (p[key] == null || p[key] >= need));
+}
+
+function showUpgrade(icon, title, text, plan, reason) {
+    $('upgradeIcon').className = icon + ' text-3xl';
+    $('upgradeModalTitle').textContent = title;
+    $('upgradeText').textContent = text;
+    $('upgradePlan').parentElement.classList.toggle('hidden', !plan);
+    $('waUpgrade').classList.toggle('hidden', !plan);
+    if (plan) {
+        $('upgradePlan').textContent = 'Paket ' + plan.name;
+        $('upgradeNote').textContent = plan.note;
+        $('waUpgrade').href = upgradeLink(plan.name, reason);
+    }
     openModal('upgradeModal');
+}
+
+// Menu atau pengaturan yang belum termasuk di paket sekolah.
+function openUpgrade(item) {
+    showUpgrade('icon-lock text-purple-600', 'Belum tersedia di paket ' + state.account.plan.name,
+        item.label + ' tersedia mulai paket ' + item.plan + '.', UPGRADES.find(p => p.name === item.plan), item.label);
+}
+
+// Batas paket terlewati: jelaskan sebabnya dan paket yang mencukupi.
+function openLimit(title, text, key, need) {
+    showUpgrade('icon-triangle-alert text-amber-500', title, text, planFor(key, need), title);
 }
 
 function closeSidebarMobile() {
@@ -598,6 +618,11 @@ const randomToken = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), 
 
 function openExamModal(exam, copy = false) {
     const editing = exam && !copy;
+    const { max_exams: max, name } = state.account.plan;
+    if (!editing && max != null && state.exams.length >= max) {
+        return openLimit('Batas jadwal tercapai', 'Tidak bisa membuat jadwal baru karena paket ' + name + ' maksimal ' + max
+            + ' jadwal. Sudah ada ' + state.exams.length + ' jadwal tersimpan. Hapus jadwal lama atau tingkatkan paket.', 'exams', state.exams.length + 1);
+    }
     $('examModalTitle').textContent = editing ? 'Edit Jadwal' : copy ? 'Duplikat Jadwal' : 'Buat Jadwal Baru';
     $('exId').value = editing ? exam.exam_id : '';
     // Jadwal baru: tanggal, jam, dan durasi dikosongkan supaya diisi sendiri.
@@ -980,7 +1005,8 @@ function bindEvents() {
     $('btnAddStudent').addEventListener('click', () => {
         const { max_students: quota } = state.account.plan;
         if (quota != null && state.students.length >= quota) {
-            return openUpgrade({ label: 'Kuota siswa lebih besar', plan: nextPlanName() });
+            return openLimit('Kuota siswa penuh', 'Tidak bisa menambah siswa karena paket ' + state.account.plan.name + ' maksimal ' + quota
+                + ' siswa. Data sekolah sudah berisi ' + state.students.length + ' siswa.', 'students', state.students.length + 1);
         }
         openStudentModal(null);
     });
@@ -1013,12 +1039,52 @@ function bindEvents() {
 
     // Import
     const importLimit = () => state.account.plan.max_import ?? 100;
+    // Yang memakai kuota hanya Id baru; Id yang sudah ada cukup diperbarui.
+    function importProblem(rows) {
+        const { plan } = state.account;
+        const known = new Set(state.students.map(s => s.nisn));
+        const added = new Set(rows.filter(r => r.nisn && r.full_name && !known.has(r.nisn)).map(r => r.nisn)).size;
+        const have = state.students.length;
+        if (plan.max_students != null && added && have + added > plan.max_students) {
+            const left = Math.max(0, plan.max_students - have);
+            return {
+                title: 'Tidak bisa menambah ' + added + ' siswa',
+                text: 'Paket ' + plan.name + ' maksimal ' + plan.max_students + ' siswa. ' + (have ? 'Sudah terisi ' + have + ', ' : '')
+                    + (left ? (have ? 'sisa kuota ' + left + '. ' : '') + 'Kurangi ' + (added - left) + ' baris atau tingkatkan paket.' : 'kuota sudah habis.'),
+                plan: planFor('students', have + added),
+                reason: 'kebutuhan ' + (have + added) + ' siswa'
+            };
+        }
+        if (rows.length > importLimit()) {
+            return {
+                title: 'Terlalu banyak data sekali impor',
+                text: rows.length + ' baris terbaca, paket ' + plan.name + ' maksimal ' + importLimit() + ' baris sekali impor. Bagi menjadi beberapa kali impor.'
+            };
+        }
+        return null;
+    }
+    function renderImportProblem(rows) {
+        const problem = importProblem(rows);
+        $('importBlock').classList.toggle('hidden', !problem);
+        $('btnSaveImport').disabled = !!problem;
+        if (!problem) return;
+        $('importBlockTitle').textContent = problem.title;
+        $('importBlockText').textContent = problem.text;
+        $('importBlockPlan').classList.toggle('hidden', !problem.plan);
+        if (problem.plan) {
+            $('importBlockPlanName').textContent = 'Paket ' + problem.plan.name;
+            $('importBlockPlanNote').textContent = problem.plan.note;
+            $('waImport').href = upgradeLink(problem.plan.name, problem.reason);
+        }
+        $('importBlock').scrollIntoView({ block: 'center' });
+    }
     const grades = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
     $('importGrade').append(...grades.map(g => new Option('Kelas ' + g, g)), new Option('Universitas', 'University'));
     $('btnImport').addEventListener('click', () => {
         const { plan } = state.account;
         $('importForm').reset();
         $('importPreview').textContent = '';
+        renderImportProblem([]);
         $('importLimit').textContent = 'Paket ' + plan.name + ': maksimal ' + importLimit() + ' siswa sekali impor'
             + (plan.max_students == null ? '.' : ', sisa kuota ' + Math.max(0, plan.max_students - state.students.length) + ' siswa baru.');
         openModal('importModal');
@@ -1027,12 +1093,13 @@ function bindEvents() {
         const rows = parseImport($('importText').value);
         const bad = rows.filter(r => !r.nisn || !r.full_name).length;
         $('importPreview').textContent = rows.length ? rows.length + ' baris terbaca' + (bad ? ', ' + bad + ' tanpa Id/nama akan dilewati' : '') + '. Contoh: ' + rows[0].nisn + ' · ' + rows[0].full_name + ' · ' + (rows[0].class_name || '-') : '';
+        renderImportProblem(rows);
     });
     $('importForm').addEventListener('submit', e => {
         e.preventDefault();
         const rows = parseImport($('importText').value).map(r => ({ ...r, class_name: r.class_name.toUpperCase(), description: r.description.toUpperCase() }));
         if (!rows.length) return showMessage('Tidak ada baris yang terbaca.');
-        if (rows.length > importLimit()) return showMessage(rows.length + ' baris terbaca. Paket ' + state.account.plan.name + ' maksimal ' + importLimit() + ' siswa sekali impor.');
+        if (importProblem(rows)) return renderImportProblem(rows);
         withButton($('btnSaveImport'), async () => {
             const r = await rpc('guru_import_students', { p_rows: rows, p_grade: $('importGrade').value });
             closeModal($('importModal'));
@@ -1090,6 +1157,12 @@ function bindEvents() {
         // Jam selesai lebih kecil dari jam mulai = melewati tengah malam.
         if (end <= start && offset === 0) end = new Date(end.getTime() + 86400000);
         if (end <= start) return showMessage('Waktu selesai harus setelah waktu mulai.');
+        const { max_exams_per_day: perDay, name } = state.account.plan;
+        const sameDay = state.exams.filter(x => String(x.exam_id) !== $('exId').value && wibDate(x.start_time) === day).length;
+        if (perDay != null && sameDay >= perDay) {
+            return openLimit('Batas jadwal per hari tercapai', 'Paket ' + name + ' maksimal ' + perDay + ' jadwal per hari. Tanggal ' + fmtDay(start)
+                + ' sudah berisi ' + sameDay + ' jadwal. Pilih tanggal lain atau tingkatkan paket.', 'perDay', sameDay + 1);
+        }
         withButton($('btnSaveExam'), async () => {
             await rpc('guru_save_exam', {
                 p_exam_id: $('exId').value ? Number($('exId').value) : null,
