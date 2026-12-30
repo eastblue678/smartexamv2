@@ -434,11 +434,23 @@ async function loadStudents() {
     renderStudents();
 }
 
+// Urutan semua tabel siswa: kelas, lalu nama A-Z. Angka dibaca sebagai angka (7A, 8B, 10A),
+// termasuk angka Romawi (VII, VIII, IX, X). Siswa tanpa kelas di akhir.
+const collator = new Intl.Collator('id', { numeric: true, sensitivity: 'base' });
+const ROMAN = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12 };
+const classKey = name => String(name || '').trim().toUpperCase().replace(/^KELAS\s+/, '')
+    .replace(/^(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)(?=[^A-Z]|[A-Z]?$)/, r => ROMAN[r]).replace(/[\s.-]+/g, ' ').replace(/^(\d+) ?/, '$1 ');
+const byClass = (a, b) => (!a - !b) || collator.compare(a, b);
+function sortByClass(rows, classField, nameField) {
+    return rows.map(row => ({ row, key: classKey(row[classField]) }))
+        .sort((a, b) => byClass(a.key, b.key) || collator.compare(a.row[nameField] || '', b.row[nameField] || ''))
+        .map(x => x.row);
+}
+
 function filteredStudents() {
     const q = $('studentSearch').value.trim().toLowerCase();
-    if (!q) return state.students;
-    return state.students.filter(s => [s.nisn, s.full_name, s.class_name, s.room_name, s.description]
-        .some(v => String(v || '').toLowerCase().includes(q)));
+    return sortByClass(state.students.filter(s => !q || [s.nisn, s.full_name, s.class_name, s.room_name, s.description]
+        .some(v => String(v || '').toLowerCase().includes(q))), 'class_name', 'full_name');
 }
 
 // Foto hanya untuk paket dengan fitur student_photo; selain itu avatar bawaan.
@@ -502,7 +514,7 @@ const isBlocked = s => s.blocked ?? (s.account_status || '').toUpperCase() === '
 const selectedBlocked = () => state.students.filter(s => state.studentSelected.has(s.nisn) && isBlocked(s));
 
 function fillClassOptions() {
-    const classes = [...new Set(state.students.map(s => (s.class_name || '').toUpperCase()).filter(Boolean))].sort();
+    const classes = [...new Set(state.students.map(s => (s.class_name || '').toUpperCase()).filter(Boolean))].sort((a, b) => byClass(classKey(a), classKey(b)));
     const grades = [...new Set(state.students.map(s => String(s.grade_level || '').match(/\d+/)?.[0]).filter(Boolean))].sort((a, b) => a - b);
     $('classOptions').replaceChildren(...['ALL', ...grades, ...classes].map(v => Object.assign(document.createElement('option'), { value: v })));
 }
@@ -684,7 +696,8 @@ const sessionKey = s => s.student_nisn + '|' + s.exam_id;
 
 function filteredSessions() {
     const q = $('liveSearch').value.trim().toLowerCase();
-    return state.sessions.filter(s => !q || [s.student_name, s.student_nisn, s.student_class, s.room_name, s.subject].some(v => String(v || '').toLowerCase().includes(q)));
+    return sortByClass(state.sessions.filter(s => !q || [s.student_name, s.student_nisn, s.student_class, s.room_name, s.subject].some(v => String(v || '').toLowerCase().includes(q))),
+        'student_class', 'student_name');
 }
 
 // Hanya baris yang sedang tampil, supaya pilihan yang tersembunyi filter tidak ikut terhapus.
@@ -753,9 +766,10 @@ function filteredViolations() {
     const q = $('violationSearch').value.trim().toLowerCase();
     const day = $('violationDate').value;
     const subject = $('violationSubject').value;
-    return state.violations.filter(v => (!day || wibDate(v.created_at) === day)
+    return sortByClass(state.violations.filter(v => (!day || wibDate(v.created_at) === day)
         && (!subject || v.subject === subject)
-        && (!q || [v.student_name, v.student_nisn, v.student_class, v.student_room, v.subject, v.violation_type].some(x => String(x || '').toLowerCase().includes(q))));
+        && (!q || [v.student_name, v.student_nisn, v.student_class, v.student_room, v.subject, v.violation_type].some(x => String(x || '').toLowerCase().includes(q)))),
+        'student_class', 'student_name');
 }
 
 // day: YYYY-MM-DD, atau '' untuk semua tanggal.

@@ -110,7 +110,7 @@
         #sidebar.collapsed .menu-item { justify-content:center; }
 
         /* Tabel */
-        th { font-size:.75rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#64748b; text-align:left; padding:.95rem .75rem; white-space:nowrap; }
+        th { font-size:.75rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#64748b; text-align:center; padding:.95rem .75rem; white-space:nowrap; }
         td { padding:.8rem .75rem; font-size:.875rem; vertical-align:middle; }
         tbody tr { border-top:1px solid #f1f5f9; }
         tbody tr:hover { background:#f8fafc; }
@@ -121,7 +121,7 @@
         .data .baris > i { color:#94a3b8; font-size:1rem; }
         .data .c-act .act-btn + .act-btn { margin-left:.35rem; }
         .data .c-check { width:3rem; padding:0 0 0 .5rem; }
-        .data .c-act { text-align:right; white-space:nowrap; }
+        .data td.c-act { text-align:right; }
         .check { display:inline-flex; align-items:center; justify-content:center; min-width:2.75rem; min-height:2.75rem; cursor:pointer; }
         .token { display:inline-grid; gap:.3rem; min-width:9rem; }
         .token div { display:flex; justify-content:center; gap:.35rem; border:1px solid; border-radius:.4rem; padding:.25rem .6rem; font-size:.75rem; font-weight:700; letter-spacing:.03em; }
@@ -131,6 +131,13 @@
         /* Tombol untuk baris terpilih; wadahnya hilang jika semua tombol tersembunyi. */
         .sel-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
         .sel-actions:not(:has(> button:not(.hidden))) { display:none; }
+
+        /* Kolom pendek ikut di tengah seperti headernya; nama, ID, dan waktu tetap rata kiri supaya mudah dibaca. */
+        @media screen and (min-width:1280px) {
+            .data .c-act { width:1%; }
+            .data td.c-status, .data td:is([data-label="Keterangan"],[data-label="Mapel"],[data-label="Perangkat"],[data-label="Terlihat"],[data-label="Durasi"],[data-label="Token"]) { text-align:center; }
+            .data td[data-label="Perangkat"] .baris { justify-content:center; }
+        }
 
         /* HP dan tablet: setiap baris tabel menjadi kartu, semua data dan tombol langsung terlihat. */
         @media screen and (min-width:1280px) and (max-width:1365px) {
@@ -623,6 +630,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/config.js"></script>
     <script src="js/guru-common.js"></script>
-    <script src="js/guru.js?v=11"></script>
+    <script src="js/guru.js?v=12"></script>
 </body>
 </html>
