@@ -275,21 +275,21 @@
                 <!-- ============ DASHBOARD ============ -->
                 <section id="page-dashboard" class="page hidden space-y-4 md:space-y-6">
                     <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4" id="statCards"></div>
-                    <div class="grid lg:grid-cols-3 gap-4 md:gap-6 items-start">
-                        <div class="card p-4 md:p-5 lg:col-span-2">
+                    <div class="grid lg:grid-cols-3 gap-4 md:gap-6">
+                        <div class="card p-4 md:p-5 lg:col-span-2 flex flex-col">
                             <div class="sec-head">
                                 <span class="tile bg-purple-100 text-purple-600"><i class="icon-calendar-check"></i></span>
                                 <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900">Ujian Hari Ini</h3><p class="text-[.8125rem] text-slate-500">Jadwal yang dibuka hari ini.</p></div>
                                 <button type="button" class="act-btn wide" data-go="exams">Lihat Semua</button>
                             </div>
-                            <div id="todayList" class="space-y-2.5"></div>
+                            <div id="todayList" class="flex-1 flex flex-col gap-2.5 lg:max-h-[22rem] lg:overflow-y-auto"></div>
                         </div>
-                        <div class="card p-4 md:p-5">
+                        <div class="card p-4 md:p-5 flex flex-col">
                             <div class="sec-head">
                                 <span class="tile bg-violet-100 text-violet-600"><i class="icon-activity"></i></span>
                                 <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900">Aktivitas Terbaru</h3><p class="text-[.8125rem] text-slate-500">Sesi dan pelanggaran terakhir.</p></div>
                             </div>
-                            <div id="activityList" class="space-y-4"></div>
+                            <div id="activityList" class="flex-1 grid grid-rows-3 gap-2.5"></div>
                         </div>
                     </div>
                     <div class="card p-4 md:p-5">
@@ -623,6 +623,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/config.js"></script>
     <script src="js/guru-common.js"></script>
-    <script src="js/guru.js?v=10"></script>
+    <script src="js/guru.js?v=11"></script>
 </body>
 </html>

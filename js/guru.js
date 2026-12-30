@@ -390,31 +390,31 @@ async function loadOverview() {
 
     $('todayList').innerHTML = o.today.length ? o.today.map(exam => {
         const [label, tone] = examStatus(exam);
-        return '<div class="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3">' + subjectTile(exam.subject)
+        return '<div class="shrink-0 flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3">' + subjectTile(exam.subject)
             + '<div class="min-w-0 flex-1"><div class="flex items-start justify-between gap-2"><p class="font-bold text-slate-900">' + esc(exam.subject) + '</p>'
             + '<span class="pill ' + tone + '">' + label + '</span></div>'
             + '<p class="text-[.8125rem] text-slate-600 mt-0.5">Token ' + fmtTime(exam.start_time) + ' - ' + fmtTime(exam.end_time) + ' WIB</p>'
             + '<p class="text-[.8125rem] text-slate-600">' + esc(targetLabel(exam.target_class)) + ' · ' + esc(exam.duration_minutes) + ' menit</p></div></div>';
-    }).join('') : '<div class="py-10 text-center text-slate-600 rounded-2xl border border-dashed border-slate-300"><i class="icon-calendar-x text-3xl mb-3 !block text-purple-300"></i><span class="text-sm">Tidak ada ujian hari ini.</span></div>';
+    }).join('') : '<div class="flex-1 flex flex-col items-center justify-center py-10 text-center text-slate-600 rounded-2xl border border-dashed border-slate-300"><i class="icon-calendar-x text-3xl mb-3 !block text-purple-300"></i><span class="text-sm">Tidak ada ujian hari ini.</span></div>';
 
-    $('activityList').innerHTML = o.activity.length ? o.activity.map(a => {
+    $('activityList').innerHTML = o.activity.length ? o.activity.slice(0, 3).map(a => {
         const isViolation = a.kind === 'violation';
         const icon = isViolation ? (a.status === 'BLOCKED' ? 'icon-ban text-rose-600 bg-rose-100' : 'icon-triangle-alert text-amber-700 bg-amber-100')
             : a.status === 'FINISHED' ? 'icon-circle-check text-emerald-700 bg-emerald-100' : 'icon-user-check text-violet-600 bg-violet-100';
         const text = isViolation ? esc(a.name) + ': ' + esc(a.detail)
             : esc(a.name) + ' ' + ({ ONLINE: 'sedang ujian', AWAY: 'meninggalkan layar', FINISHED: 'selesai ujian', BLOCKED: 'diblokir' }[a.status] || esc(a.status));
         const [cls, ...rest] = icon.split(' ');
-        return '<div class="flex items-start gap-3"><span class="tile sm ' + rest.join(' ') + '"><i class="' + cls + '"></i></span>'
+        return '<div class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3"><span class="tile sm ' + rest.join(' ') + '"><i class="' + cls + '"></i></span>'
             + '<div class="min-w-0"><p class="text-sm font-semibold text-slate-800">' + text + '</p><p class="text-[.8125rem] text-slate-500">' + esc(a.subject || '') + ' · ' + timeAgo(a.at) + '</p></div></div>';
-    }).join('') : '<p class="text-sm text-slate-600 py-6 text-center">Belum ada aktivitas.</p>';
+    }).join('') : '<div class="row-span-3 flex flex-col items-center justify-center py-10 text-center text-slate-600 rounded-2xl border border-dashed border-slate-300"><i class="icon-activity text-3xl mb-3 !block text-purple-300"></i><span class="text-sm">Belum ada aktivitas.</span></div>';
 
     $('planPeriod').textContent = account.plan_expires_at && plan.code !== 'free'
         ? 'Paket ' + plan.name + ' aktif sampai ' + new Date(new Date(account.plan_expires_at) - 1).toLocaleDateString('id-ID', { dateStyle: 'long', timeZone: TZ })
         : 'Paket ' + plan.name;
     $('usageList').innerHTML = [
         usageBar('Data Siswa', o.students, plan.max_students, 'icon-database'),
-        usageBar('Jadwal Tersimpan', o.exams, plan.max_exams, 'icon-calendar-days'),
-        usageBar('Jadwal Hari Ini', o.exams_today === '-' ? 0 : o.exams_today, plan.max_exams_per_day, 'icon-calendar-check')
+        usageBar('Jadwal', o.exams, plan.max_exams, 'icon-calendar-days'),
+        usageBar('Data Sesi', o.sessions ?? '-', null, 'icon-monitor-check') // '-' = db/011 belum dijalankan
     ].join('');
 }
 
