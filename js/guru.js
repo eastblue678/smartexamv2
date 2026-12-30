@@ -17,6 +17,7 @@ const PAGES = {
     live: { label: 'Pantau Langsung', icon: 'icon-radio-tower', feature: 'live_monitor', plan: 'Pro', group: 'Fitur Lanjutan', subtitle: 'Pantau status siswa yang sedang ujian.' },
     violations: { label: 'Log Pelanggaran', icon: 'icon-triangle-alert', feature: 'violations', plan: 'Plus', group: 'Fitur Lanjutan', subtitle: 'Pantau indikasi kecurangan dan cetak berita acara.' },
     settings: { label: 'Pengaturan', icon: 'icon-settings', group: 'Fitur Lanjutan', subtitle: 'Profil sekolah dan keamanan ujian.' },
+    questions: { label: 'Bank Soal', icon: 'icon-library', group: 'Fitur Lanjutan', soon: true },
     reports: { label: 'Laporan', icon: 'icon-file-text', feature: 'reports', plan: 'Pro', group: 'Fitur Lanjutan', soon: true }
 };
 
