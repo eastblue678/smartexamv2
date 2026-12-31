@@ -718,6 +718,7 @@ async function selectAndStartExam(examId) {
         if (iframe) iframe.src = examLink;
 
         isExamActive = true;
+        sessionStorage.setItem('smartExam_sedangUjian', '1'); // dibaca layar pembuka
         aktifkanWakeLock();
 
         startHeartbeat();
@@ -1646,6 +1647,7 @@ async function resetExamSession(finalStatus = null) {
     }
 
     isExamActive = false;
+    sessionStorage.removeItem('smartExam_sedangUjian');
     window.isForceClosing = false;
     violationProcessing = false;
 

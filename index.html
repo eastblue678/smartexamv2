@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Smart Exam V2 - Secure Examination Platform</title>
-    <link rel="icon" type="image/png" href="favicon.png?v=2" />
+    <link rel="icon" type="image/png" href="favicon.png?v=3" />
+    <link rel="preload" as="image" href="logo.webp">
     <meta name="theme-color" content="#ec4899" />
     <!-- Font dan ikon dimuat tanpa menahan tampilan, supaya layar pembuka muncul lebih dulu. -->
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -74,21 +75,17 @@
         #preloader.selesai { opacity: 0; visibility: hidden; }
         #preloader .logo {
             position: relative;
-            width: 76px;
-            height: 76px;
-            border-radius: 24px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: linear-gradient(45deg, #7c3aed, #9333ea, #ec4899);
+            width: 96px;
+            height: 96px;
             animation: preLogo 1.6s ease-in-out infinite;
         }
+        #preloader .logo img { display: block; width: 100%; height: 100%; }
         #preloader .logo::before {
             content: '';
             position: absolute;
             inset: 0;
             z-index: -1;
-            border-radius: 24px;
+            border-radius: 28px;
             background: #c084fc;
             animation: preRing 1.6s ease-out infinite;
         }
@@ -104,19 +101,19 @@
         }
         #preloader .garis i {
             display: block;
-            width: 45%;
+            width: 100%;
             height: 100%;
             border-radius: 99px;
             background: linear-gradient(90deg, #7c3aed, #ec4899);
-            animation: preBar 1.3s ease-in-out infinite;
+            transform: translateX(-100%);
+            animation: preBar 10s linear forwards;
         }
         #preloader .teks { margin: 0; padding: 0 24px; font-size: 0.8rem; font-weight: 600; color: #64748b; }
         @keyframes preLogo { 50% { transform: translateY(-6px) scale(1.04); } }
         @keyframes preRing { from { transform: scale(1); opacity: 0.55; } to { transform: scale(1.7); opacity: 0; } }
-        @keyframes preBar { from { transform: translateX(-110%); } to { transform: translateX(240%); } }
+        @keyframes preBar { to { transform: translateX(0); } }
         @media (prefers-reduced-motion: reduce) {
             #preloader .logo, #preloader .logo::before { animation: none; }
-            #preloader .garis i { animation-duration: 3s; }
         }
 
         input::-webkit-calendar-picker-indicator {
@@ -172,7 +169,7 @@
     <!-- Layar pembuka: hilang setelah halaman siap dipakai -->
     <div id="preloader" role="status">
         <div class="logo">
-            <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 1.5 9 12 14l10.5-5z"/><path d="M6 11.300V16c0 1.400 2.700 3 6 3s6-1.600 6-3v-4.700"/><path d="M22.500 9v6"/></svg>
+            <img src="logo.webp" alt="">
         </div>
         <p class="nama">Smart Exam <span>V2</span></p>
         <div class="garis"><i></i></div>
@@ -182,15 +179,20 @@
         (() => {
             const layar = document.getElementById('preloader');
             const tunggu = ms => new Promise(selesai => setTimeout(selesai, ms));
-            const lambat = setTimeout(() => {
-                document.getElementById('preloaderText').textContent = 'Koneksi sedang lambat, mohon tunggu...';
-            }, 6000);
+            const tulis = teks => { document.getElementById('preloaderText').textContent = teks; };
+            // Muat ulang di tengah ujian tidak ditahan lama karena waktu siswa sedang berjalan.
+            const durasi = sessionStorage.getItem('smartExam_sedangUjian') ? 700 : 10000;
+            const pesan = [
+                setTimeout(tulis, 3500, 'Memuat sistem ujian...'),
+                setTimeout(tulis, 7000, 'Hampir selesai...'),
+                setTimeout(tulis, 11500, 'Koneksi sedang lambat, mohon tunggu...')
+            ];
             // Font dan ikon ditunggu paling lama 2,5 detik; tanpa keduanya halaman tetap bisa dipakai.
             const gaya = [...document.querySelectorAll('link[media="print"]')].map(link =>
                 new Promise(selesai => { link.addEventListener('load', selesai); link.addEventListener('error', selesai); }));
             const siap = new Promise(selesai => document.addEventListener('DOMContentLoaded', selesai));
-            Promise.all([siap, tunggu(700), Promise.race([Promise.all(gaya), tunggu(2500)])]).then(() => {
-                clearTimeout(lambat);
+            Promise.all([siap, tunggu(durasi), Promise.race([Promise.all(gaya), tunggu(2500)])]).then(() => {
+                pesan.forEach(clearTimeout);
                 layar.classList.add('selesai');
                 setTimeout(() => layar.remove(), 400);
             });
@@ -219,9 +221,7 @@
 
         <!-- Logo / Header -->
         <div class="text-center mb-6">
-            <div class="w-16 h-16 bg-gradient-to-tr from-violet-600 via-purple-600 to-pink-500 rounded-2xl mx-auto flex items-center justify-center text-white shadow-xl shadow-pink-500/20 mb-4 transform hover:rotate-6 transition-transform">
-                <i class="fas fa-graduation-cap text-2xl"></i>
-            </div>
+            <img src="logo.webp" alt="" class="w-20 h-20 mx-auto mb-4 drop-shadow-xl transform hover:rotate-6 transition-transform">
             <h1 class="text-2xl font-extrabold text-slate-800 tracking-tight">Smart Exam <span class="text-transparent bg-clip-text bg-gradient-to-r from-purple-600 to-pink-500">V2</span></h1>
             <p class="text-slate-500 text-xs mt-1 font-medium">Platform Ujian Sekolah Terintegrasi & Aman</p>
         </div>
@@ -401,9 +401,7 @@
         <div class="bg-white/90 backdrop-blur-md border-b border-slate-200 px-4 py-3 shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-10 h-10 rounded-2xl bg-purple-50 flex items-center justify-center shrink-0 border border-purple-100">
-                        <i class="fas fa-graduation-cap text-purple-600"></i>
-                    </div>
+                    <img src="logo.webp" alt="" class="w-10 h-10 shrink-0">
                     <div class="min-w-0">
                         <div class="text-sm font-extrabold text-slate-800 leading-tight whitespace-nowrap">Smart Exam V2</div>
                         <div class="text-[10px] font-bold text-slate-400 tracking-widest uppercase">Secure Browser Active</div>
@@ -594,7 +592,7 @@
     <!-- Supabase SDK & App Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/config.js"></script>
-    <script src="js/app.js?v=5"></script>
+    <script src="js/app.js?v=6"></script>
     <script src="js/guru-common.js?v=2"></script>
     <script src="js/guru-auth.js?v=3"></script>
 </body>
