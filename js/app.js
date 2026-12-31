@@ -66,7 +66,6 @@ window.onload = () => {
     }
 
     fetchIP();
-    loadSchoolOptions(); // Memuat daftar sekolah dinamis dari Supabase
 };
 
 async function fetchIP() {
@@ -1595,29 +1594,47 @@ async function resetExamSession(finalStatus = null) {
 /* =====================================================
    SCHOOL AUTOCOMPLETE (MULTI-SCHOOL)
    ===================================================== */
+// role: 'student', 'teacher', atau '' untuk kembali ke pilihan peran.
 function switchLoginRole(role) {
-    const studentBtn = document.getElementById('tabStudentBtn');
-    const teacherBtn = document.getElementById('tabTeacherBtn');
-    const studentSec = document.getElementById('loginSection');
-    const teacherSec = document.getElementById('teacherLoginSection');
-    if (!studentBtn || !teacherBtn || !studentSec || !teacherSec) return;
+    const show = (id, visible) => document.getElementById(id)?.classList.toggle('hidden', !visible);
+    show('rolePicker', !role);
+    show('roleBar', !!role);
+    show('loginSection', role === 'student');
+    show('teacherLoginSection', role === 'teacher');
 
-    if (role === 'student') {
-        studentBtn.className = "py-2.5 text-xs font-bold rounded-xl transition-all bg-white text-purple-600 shadow-sm";
-        teacherBtn.className = "py-2.5 text-xs font-bold rounded-xl transition-all text-slate-600 hover:text-slate-900";
-        studentSec.classList.remove('hidden');
-        teacherSec.classList.add('hidden');
-    } else {
-        teacherBtn.className = "py-2.5 text-xs font-bold rounded-xl transition-all bg-white text-purple-600 shadow-sm";
-        studentBtn.className = "py-2.5 text-xs font-bold rounded-xl transition-all text-slate-600 hover:text-slate-900";
-        teacherSec.classList.remove('hidden');
-        studentSec.classList.add('hidden');
-    }
+    const label = document.getElementById('roleLabel');
+    if (label) label.textContent = role === 'teacher' ? 'Guru / Admin Sekolah' : 'Siswa';
+
+    // Hanya peran siswa yang diingat, supaya komputer lab tidak terbuka di login guru.
+    if (role === 'student') localStorage.setItem('smartExam_role', 'student');
+    else if (!role) localStorage.removeItem('smartExam_role');
+
+    // Alamat mengikuti pilihan agar muat ulang tetap di form yang sama.
+    const hash = { student: '#siswa', teacher: '#guru' }[role] || '';
+    history.replaceState(history.state, '', location.pathname + location.search + hash);
+
+    if (role === 'student') loadSchoolOptions();
 }
 
-window.allSchoolsData = [];
+// Urutan: tautan langsung (#siswa / #guru), pilihan terakhir di perangkat ini, lalu pilihan peran.
+function openRoleFromAddress() {
+    const fromHash = { '#siswa': 'student', '#guru': 'teacher' }[location.hash];
+    const remembered = localStorage.getItem('smartExam_role') || localStorage.getItem('smartExam_id');
+    switchLoginRole(fromHash || (remembered ? 'student' : ''));
+}
 
-async function loadSchoolOptions() {
+window.addEventListener('hashchange', openRoleFromAddress);
+
+window.allSchoolsData = null; // null = belum dimuat
+let schoolsRequest = null;
+
+// Daftar sekolah baru diminta saat form siswa dibuka, dan cukup sekali.
+function loadSchoolOptions() {
+    if (window.allSchoolsData || schoolsRequest) return;
+    schoolsRequest = fetchSchoolOptions().finally(() => { schoolsRequest = null; });
+}
+
+async function fetchSchoolOptions() {
     try {
         const { data: schools, error } = await db
             .from('schools')
@@ -1625,12 +1642,24 @@ async function loadSchoolOptions() {
             .eq('is_active', true);
 
         if (error) throw error;
-        if (schools) {
-            window.allSchoolsData = schools;
-        }
+        window.allSchoolsData = schools || [];
     } catch (err) {
         console.error("Gagal memuat daftar sekolah:", err);
     }
+
+    // Siswa sudah terlanjur mengetik sebelum daftar tiba.
+    const typed = document.getElementById('schoolSearchInput')?.value;
+    const chosen = document.getElementById('selectedNpsnValue')?.value;
+    if (!typed || chosen) return;
+    if (window.allSchoolsData) filterSchools(typed);
+    else showSchoolMessage('Daftar sekolah gagal dimuat. Periksa koneksi, lalu ketik lagi.');
+}
+
+function showSchoolMessage(text) {
+    const dropdown = document.getElementById('schoolDropdown');
+    if (!dropdown) return;
+    dropdown.innerHTML = `<div class="p-3 text-xs text-slate-500 font-semibold text-center">${escapeHtml(text)}</div>`;
+    dropdown.classList.remove('hidden');
 }
 
 function filterSchools(keyword) {
@@ -1644,6 +1673,12 @@ function filterSchools(keyword) {
             dropdown.classList.add('hidden');
             dropdown.innerHTML = '';
         }
+        return;
+    }
+
+    if (!window.allSchoolsData) {
+        showSchoolMessage('Memuat daftar sekolah...');
+        loadSchoolOptions();
         return;
     }
 
@@ -1743,3 +1778,5 @@ function logoutToLogin() {
 
     showNotif('Kembali ke menu login', 'info');
 }
+
+openRoleFromAddress();

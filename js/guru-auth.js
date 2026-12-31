@@ -134,6 +134,3 @@ document.querySelectorAll('[data-toggle-password]').forEach(button => {
 
 document.getElementById('teacherNpsn').addEventListener('input', updateForgotLink);
 updateForgotLink();
-
-// guru.html mengarahkan ke sini setelah keluar atau jika belum masuk.
-if (window.location.hash === '#guru') switchLoginRole('teacher');

@@ -6,9 +6,9 @@
     <title>Smart Exam V2 - Secure Examination Platform</title>
     <link rel="icon" type="image/png" href="favicon.png?v=2" />
     <meta name="theme-color" content="#ec4899" />
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Font dan ikon dimuat tanpa menahan tampilan, supaya layar pembuka muncul lebih dulu. -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/styles.css">
     <style>
         /* Password guru disamarkan lewat CSS, bukan type="password", supaya Chrome tidak
@@ -56,6 +56,67 @@
             -webkit-backdrop-filter: blur(25px);
             border: 1px solid rgba(255, 255, 255, 0.6);
             box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08);
+        }
+
+        /* Layar pembuka memakai CSS biasa karena tampil sebelum Tailwind selesai dimuat. */
+        #preloader {
+            position: fixed;
+            inset: 0;
+            z-index: 100000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #eef2ff, #fdf2f8);
+            text-align: center;
+            transition: opacity 0.35s ease, visibility 0.35s;
+        }
+        #preloader.selesai { opacity: 0; visibility: hidden; }
+        #preloader .logo {
+            position: relative;
+            width: 76px;
+            height: 76px;
+            border-radius: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(45deg, #7c3aed, #9333ea, #ec4899);
+            animation: preLogo 1.6s ease-in-out infinite;
+        }
+        #preloader .logo::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+            border-radius: 24px;
+            background: #c084fc;
+            animation: preRing 1.6s ease-out infinite;
+        }
+        #preloader .nama { margin: 26px 0 0; font-size: 1.25rem; font-weight: 800; color: #1e293b; }
+        #preloader .nama span { color: #c026d3; }
+        #preloader .garis {
+            width: 168px;
+            height: 5px;
+            margin: 18px 0 14px;
+            border-radius: 99px;
+            overflow: hidden;
+            background: #e9d5ff;
+        }
+        #preloader .garis i {
+            display: block;
+            width: 45%;
+            height: 100%;
+            border-radius: 99px;
+            background: linear-gradient(90deg, #7c3aed, #ec4899);
+            animation: preBar 1.3s ease-in-out infinite;
+        }
+        #preloader .teks { margin: 0; padding: 0 24px; font-size: 0.8rem; font-weight: 600; color: #64748b; }
+        @keyframes preLogo { 50% { transform: translateY(-6px) scale(1.04); } }
+        @keyframes preRing { from { transform: scale(1); opacity: 0.55; } to { transform: scale(1.7); opacity: 0; } }
+        @keyframes preBar { from { transform: translateX(-110%); } to { transform: translateX(240%); } }
+        @media (prefers-reduced-motion: reduce) {
+            #preloader .logo, #preloader .logo::before { animation: none; }
+            #preloader .garis i { animation-duration: 3s; }
         }
 
         input::-webkit-calendar-picker-indicator {
@@ -108,6 +169,35 @@
     </script>
 </head>
 <body class="flex items-center justify-center p-4">
+    <!-- Layar pembuka: hilang setelah halaman siap dipakai -->
+    <div id="preloader" role="status">
+        <div class="logo">
+            <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 1.5 9 12 14l10.5-5z"/><path d="M6 11.300V16c0 1.400 2.700 3 6 3s6-1.600 6-3v-4.700"/><path d="M22.500 9v6"/></svg>
+        </div>
+        <p class="nama">Smart Exam <span>V2</span></p>
+        <div class="garis"><i></i></div>
+        <p class="teks" id="preloaderText">Menyiapkan halaman...</p>
+    </div>
+    <script>
+        (() => {
+            const layar = document.getElementById('preloader');
+            const tunggu = ms => new Promise(selesai => setTimeout(selesai, ms));
+            const lambat = setTimeout(() => {
+                document.getElementById('preloaderText').textContent = 'Koneksi sedang lambat, mohon tunggu...';
+            }, 6000);
+            // Font dan ikon ditunggu paling lama 2,5 detik; tanpa keduanya halaman tetap bisa dipakai.
+            const gaya = [...document.querySelectorAll('link[media="print"]')].map(link =>
+                new Promise(selesai => { link.addEventListener('load', selesai); link.addEventListener('error', selesai); }));
+            const siap = new Promise(selesai => document.addEventListener('DOMContentLoaded', selesai));
+            Promise.all([siap, tunggu(700), Promise.race([Promise.all(gaya), tunggu(2500)])]).then(() => {
+                clearTimeout(lambat);
+                layar.classList.add('selesai');
+                setTimeout(() => layar.remove(), 400);
+            });
+        })();
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+
     <!-- Efek Bayangan Gradasi Lembut di Background -->
     <div class="bg-glow-1"></div>
     <div class="bg-glow-2"></div>
@@ -136,18 +226,37 @@
             <p class="text-slate-500 text-xs mt-1 font-medium">Platform Ujian Sekolah Terintegrasi & Aman</p>
         </div>
 
-        <!-- Tab Pemilihan Peran (Siswa / Guru) -->
-        <div class="grid grid-cols-2 gap-1.5 bg-white/50 backdrop-blur-sm p-1.5 rounded-2xl mb-6 border border-white/60">
-            <button type="button" id="tabStudentBtn" onclick="switchLoginRole('student')" class="py-2.5 text-xs font-bold rounded-xl transition-all bg-white text-purple-600 shadow-sm">
-                <i class="fas fa-user-graduate mr-1.5"></i> Siswa
-            </button>
-            <button type="button" id="tabTeacherBtn" onclick="switchLoginRole('teacher')" class="py-2.5 text-xs font-bold rounded-xl transition-all text-slate-600 hover:text-slate-900">
-                <i class="fas fa-chalkboard-user mr-1.5"></i> Guru / Admin
-            </button>
+        <!-- Pilih peran, tampil sebelum form login -->
+        <div id="rolePicker">
+            <p class="text-center text-sm font-bold text-slate-700 mb-4">Masuk sebagai</p>
+            <div class="space-y-3">
+                <button type="button" onclick="switchLoginRole('student')" class="w-full flex items-center gap-4 p-5 rounded-2xl text-left text-white bg-gradient-to-r from-violet-600 via-purple-600 to-pink-500 shadow-lg shadow-purple-500/25 hover:opacity-95 active:scale-[0.98] transition-all outline-none focus-visible:ring-4 focus-visible:ring-purple-400/40">
+                    <span class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas fa-user-graduate text-xl"></i></span>
+                    <span class="flex-1 min-w-0">
+                        <span class="block text-base font-extrabold">Siswa</span>
+                        <span class="block text-xs font-medium text-white/90 mt-0.5">Masuk untuk mengikuti ujian</span>
+                    </span>
+                    <i class="fas fa-chevron-right text-sm"></i>
+                </button>
+                <button type="button" onclick="switchLoginRole('teacher')" class="w-full flex items-center gap-4 px-5 py-4 rounded-2xl text-left bg-white/80 border border-white shadow-sm hover:bg-white active:scale-[0.98] transition-all outline-none focus-visible:ring-4 focus-visible:ring-purple-400/40">
+                    <span class="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0"><i class="fas fa-chalkboard-user text-lg"></i></span>
+                    <span class="flex-1 min-w-0">
+                        <span class="block text-sm font-extrabold text-slate-800">Guru / Admin Sekolah</span>
+                        <span class="block text-xs font-medium text-slate-500 mt-0.5">Kelola siswa dan ujian</span>
+                    </span>
+                    <i class="fas fa-chevron-right text-sm text-slate-400"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Baris di atas form login: kembali ke pilihan peran -->
+        <div id="roleBar" class="hidden flex items-center justify-between gap-3 mb-5">
+            <button type="button" onclick="switchLoginRole('')" class="py-2 pr-3 text-xs font-bold text-purple-600 hover:underline"><i class="fas fa-arrow-left mr-1.5"></i>Ganti peran</button>
+            <span id="roleLabel" class="px-3 py-1.5 rounded-full bg-purple-50 text-purple-700 text-[11px] font-bold"></span>
         </div>
 
         <!-- ================= SECTION LOGIN SISWA ================= -->
-        <div id="loginSection">
+        <div id="loginSection" class="hidden">
             <form onsubmit="handleLogin(event)" class="space-y-4">
                 
                 <!-- Pencarian Sekolah Interaktif -->
@@ -475,8 +584,8 @@
     <!-- Supabase SDK & App Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/config.js"></script>
-    <script src="js/app.js?v=3"></script>
+    <script src="js/app.js?v=4"></script>
     <script src="js/guru-common.js?v=2"></script>
-    <script src="js/guru-auth.js?v=2"></script>
+    <script src="js/guru-auth.js?v=3"></script>
 </body>
 </html>
