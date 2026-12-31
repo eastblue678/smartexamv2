@@ -151,7 +151,22 @@ function renderPager(name, p) {
 // Data sekolah kadang sudah berisi "Ruang 01" atau "Kelas 9A", jadi kata depannya tidak diulang.
 const withPrefix = (prefix, value) => prefix + ' ' + (String(value || '').trim().replace(new RegExp('^' + prefix + '\\s+', 'i'), '') || '-');
 
-const targetLabel = target => String(target || '').trim().toUpperCase() === 'ALL' ? 'Semua siswa' : 'Kelas ' + target;
+// Label target jadwal (hanya tampilan): 7A -> "Kelas 7A", KRISTEN9 -> "Kelas 9 Kristen", tanpa tingkat -> apa adanya.
+function targetLabel(target) {
+    let prefixed = false;
+    return String(target || '').split(',').map(part => {
+        const name = part.trim().replace(/^KELAS\s+/i, '');
+        if (name.toUpperCase() === 'ALL') return 'Semua siswa';
+        const group = name.match(/^([A-Z][A-Z ]*?)\s*(1[0-2]|[1-9])$/i);
+        const roman = /^(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)([^A-Z]|[A-Z]?$)/i.test(name);
+        if (!/^\d/.test(name) && !roman && !group) return name;
+        // Singkatan (IPA, PAK) tetap huruf besar.
+        const text = group && !roman ? group[2] + ' ' + group[1].replace(/[A-Z]{4,}/gi, w => w[0].toUpperCase() + w.slice(1).toLowerCase()) : name;
+        const label = (prefixed ? '' : 'Kelas ') + text;
+        prefixed = true;
+        return label;
+    }).filter(Boolean).join(', ') || '-';
+}
 
 function openModal(id) { $(id).classList.replace('hidden', 'flex'); }
 function closeModal(el) { (el.closest ? el.closest('.modal') : el).classList.replace('flex', 'hidden'); }
@@ -351,7 +366,7 @@ function examStatus(exam) {
     if (now < Date.parse(exam.start_time)) return ['Akan Datang', 'bg-sky-50 text-sky-700 border-sky-200'];
     if (now <= Date.parse(exam.end_time)) return ['Berlangsung', 'bg-emerald-700 text-white'];
     // Token tidak bisa dipakai lagi, tetapi siswa yang sudah masuk bisa masih mengerjakan.
-    return ['Token Ditutup', 'bg-rose-50 text-rose-700 border-rose-200'];
+    return ['Berakhir', 'bg-rose-50 text-rose-700 border-rose-200'];
 }
 
 function usageBar(label, used, max, icon) {
@@ -434,11 +449,23 @@ async function loadStudents() {
     renderStudents();
 }
 
+// Urutan Data Siswa, Pantau Langsung, dan cetakan berita acara: kelas, lalu nama A-Z. Angka dibaca sebagai angka (7A, 8B, 10A),
+// termasuk angka Romawi (VII, VIII, IX, X). Siswa tanpa kelas di akhir.
+const collator = new Intl.Collator('id', { numeric: true, sensitivity: 'base' });
+const ROMAN = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12 };
+const classKey = name => String(name || '').trim().toUpperCase().replace(/^KELAS\s+/, '')
+    .replace(/^(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)(?=[^A-Z]|[A-Z]?$)/, r => ROMAN[r]).replace(/[\s.-]+/g, ' ').replace(/^(\d+) ?/, '$1 ');
+const byClass = (a, b) => (!a - !b) || collator.compare(a, b);
+function sortByClass(rows, classField, nameField) {
+    return rows.map(row => ({ row, key: classKey(row[classField]) }))
+        .sort((a, b) => byClass(a.key, b.key) || collator.compare(a.row[nameField] || '', b.row[nameField] || ''))
+        .map(x => x.row);
+}
+
 function filteredStudents() {
     const q = $('studentSearch').value.trim().toLowerCase();
-    if (!q) return state.students;
-    return state.students.filter(s => [s.nisn, s.full_name, s.class_name, s.room_name, s.description]
-        .some(v => String(v || '').toLowerCase().includes(q)));
+    return sortByClass(state.students.filter(s => !q || [s.nisn, s.full_name, s.class_name, s.room_name, s.description]
+        .some(v => String(v || '').toLowerCase().includes(q))), 'class_name', 'full_name');
 }
 
 // Foto hanya untuk paket dengan fitur student_photo; selain itu avatar bawaan.
@@ -502,7 +529,7 @@ const isBlocked = s => s.blocked ?? (s.account_status || '').toUpperCase() === '
 const selectedBlocked = () => state.students.filter(s => state.studentSelected.has(s.nisn) && isBlocked(s));
 
 function fillClassOptions() {
-    const classes = [...new Set(state.students.map(s => (s.class_name || '').toUpperCase()).filter(Boolean))].sort();
+    const classes = [...new Set(state.students.map(s => (s.class_name || '').toUpperCase()).filter(Boolean))].sort((a, b) => byClass(classKey(a), classKey(b)));
     const grades = [...new Set(state.students.map(s => String(s.grade_level || '').match(/\d+/)?.[0]).filter(Boolean))].sort((a, b) => a - b);
     $('classOptions').replaceChildren(...['ALL', ...grades, ...classes].map(v => Object.assign(document.createElement('option'), { value: v })));
 }
@@ -684,7 +711,8 @@ const sessionKey = s => s.student_nisn + '|' + s.exam_id;
 
 function filteredSessions() {
     const q = $('liveSearch').value.trim().toLowerCase();
-    return state.sessions.filter(s => !q || [s.student_name, s.student_nisn, s.student_class, s.room_name, s.subject].some(v => String(v || '').toLowerCase().includes(q)));
+    return sortByClass(state.sessions.filter(s => !q || [s.student_name, s.student_nisn, s.student_class, s.room_name, s.subject].some(v => String(v || '').toLowerCase().includes(q))),
+        'student_class', 'student_name');
 }
 
 // Hanya baris yang sedang tampil, supaya pilihan yang tersembunyi filter tidak ikut terhapus.
@@ -737,25 +765,15 @@ async function loadViolations() {
         $('violationRows').innerHTML = emptyRow(6, friendlyError(error), 'icon-database');
         return;
     }
-    fillSubjectOptions();
     renderViolations();
-}
-
-function fillSubjectOptions() {
-    const el = $('violationSubject');
-    const current = el.value;
-    const subjects = [...new Set(state.violations.map(v => v.subject).filter(Boolean))].sort();
-    el.replaceChildren(new Option('Semua mapel', ''), ...subjects.map(s => new Option(s, s)));
-    el.value = subjects.includes(current) ? current : '';
 }
 
 function filteredViolations() {
     const q = $('violationSearch').value.trim().toLowerCase();
     const day = $('violationDate').value;
-    const subject = $('violationSubject').value;
     return state.violations.filter(v => (!day || wibDate(v.created_at) === day)
-        && (!subject || v.subject === subject)
-        && (!q || [v.student_name, v.student_nisn, v.student_class, v.student_room, v.subject, v.violation_type].some(x => String(x || '').toLowerCase().includes(q))));
+        && (!q || [v.student_name, v.student_nisn, v.student_class, v.student_room, v.subject, v.violation_type].some(x => String(x || '').toLowerCase().includes(q))))
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }
 
 // day: YYYY-MM-DD, atau '' untuk semua tanggal.
@@ -766,14 +784,14 @@ function setViolationDay(day) {
 
 function violationEmptyRow() {
     const day = $('violationDate').value;
-    if ($('violationSearch').value.trim() || $('violationSubject').value) return emptyRow(6, 'Tidak ada pelanggaran untuk filter ini.', 'icon-search');
+    if ($('violationSearch').value.trim()) return emptyRow(6, 'Tidak ada pelanggaran untuk filter ini.', 'icon-search');
     // Daftar dari database hanya memuat catatan terbaru.
     const oldest = state.violations.at(-1);
     if (day && state.violations.length >= VIOLATION_LIMIT && day <= wibDate(oldest.created_at)) {
         return emptyRow(6, 'Catatan tanggal ini tidak termuat. Hanya ' + VIOLATION_LIMIT + ' pelanggaran terbaru yang ditampilkan.', 'icon-calendar-x');
     }
     return '<tr><td colspan="6" class="c-empty !py-16 text-center"><i class="icon-shield-check text-5xl mb-3 !block mx-auto w-fit text-emerald-300"></i>'
-        + '<p class="text-base font-bold text-slate-700">' + (day ? 'Tidak ada pelanggaran pada tanggal ' + esc(day) : 'Belum ada pelanggaran tercatat') + '</p>'
+        + '<p class="text-base font-bold text-slate-700">' + (day ? 'Tidak ada pelanggaran pada ' + fmtDay(day + 'T00:00:00+07:00') : 'Belum ada pelanggaran tercatat') + '</p>'
         + '<p class="text-sm text-slate-500 mt-1">Siswa terpantau aman dan tertib.</p></td></tr>';
 }
 
@@ -803,7 +821,8 @@ function renderViolations() {
         + '<td class="c-info text-slate-800" data-label="Mapel">' + esc(v.subject) + '</td>'
         + '<td class="c-info" data-label="Pelanggaran"><div class="flex flex-wrap items-center gap-x-2 gap-y-1"><span class="pill bg-rose-50 text-rose-700 uppercase !whitespace-normal">' + esc(v.violation_type) + '</span> '
         + (v.action_taken === 'BLOCKED' ? '<span class="pill bg-rose-600 text-white"><i class="icon-ban text-sm"></i>Diblokir</span>' : '<span class="pill bg-amber-50 text-amber-800 border-amber-200">Peringatan</span>') + '</div></td>'
-        + '<td class="c-act">' + (v.action_taken === 'BLOCKED' ? actionButton('data-unblock="' + esc(v.student_nisn) + '"', 'icon-lock-open', 'Buka blokir', v.student_name, 'wide') : '') + '</td></tr>').join('')
+        + '<td class="c-act">' + (v.action_taken === 'BLOCKED' ? actionButton('data-unblock="' + esc(v.student_nisn) + '"', 'icon-lock-open', 'Buka blokir', v.student_name, 'wide') : '')
+        + actionButton('data-violation-del="' + esc(v.id) + '"', 'icon-trash-2', 'Hapus', 'pelanggaran ' + v.student_name, 'red') + '</td></tr>').join('')
         : violationEmptyRow();
 }
 
@@ -811,7 +830,7 @@ function renderViolations() {
 // Judul halaman dipakai browser sebagai nama file saat "Simpan sebagai PDF".
 async function printViolations() {
     const selected = selectedViolations();
-    const rows = selected.length ? selected : filteredViolations();
+    const rows = sortByClass(selected.length ? selected : filteredViolations(), 'student_class', 'student_name');
     if (!rows.length) return showMessage('Tidak ada pelanggaran untuk dicetak.');
 
     let kop = {};
@@ -1227,7 +1246,7 @@ function bindEvents() {
         showMessage(n + ' sesi dihapus.', false);
         await loadLive();
     }, 'Reset Semua'));
-    [['violationSearch', 'input'], ['violationDate', 'change'], ['violationSubject', 'change']].forEach(([id, type]) =>
+    [['violationSearch', 'input'], ['violationDate', 'change']].forEach(([id, type]) =>
         $(id).addEventListener(type, () => { state.violationPage = 1; renderViolations(); }));
     document.querySelectorAll('[data-violation-filter]').forEach(b => b.addEventListener('click', () => {
         setViolationDay(b.dataset.violationFilter === 'today' ? todayWib() : '');
@@ -1245,22 +1264,25 @@ function bindEvents() {
         renderViolations();
     });
     $('violationRows').addEventListener('click', e => {
-        const b = e.target.closest('button[data-unblock]');
+        const b = e.target.closest('button');
         if (!b) return;
+        if (b.dataset.violationDel) return confirmDeleteViolations([b.dataset.violationDel]);
         const v = state.violations.find(x => x.student_nisn === b.dataset.unblock);
         confirmUnblock([{ nisn: v.student_nisn, full_name: v.student_name }], loadViolations);
     });
     $('btnPrintViolations').addEventListener('click', printViolations);
     const releaseNote = ' Siswa terblokir yang pelanggarannya habis akan aktif kembali. Cetak berita acara dulu jika perlu.';
-    $('btnDeleteViolations').addEventListener('click', () => {
-        const ids = selectedViolations().map(v => String(v.id));
-        confirmDialog('Hapus ' + ids.length + ' pelanggaran?', 'Catatan terpilih dihapus permanen.' + releaseNote, async () => {
+    const confirmDeleteViolations = ids => {
+        const one = ids.length === 1 && state.violations.find(v => String(v.id) === ids[0]);
+        confirmDialog('Hapus ' + ids.length + ' pelanggaran?', (one ? 'Catatan ' + one.student_name + ' (' + one.subject + ', ' + fmtDay(one.created_at) + ' ' + fmtTime(one.created_at) + ' WIB)' : 'Catatan terpilih')
+            + ' dihapus permanen.' + releaseNote, async () => {
             const n = await rpc('guru_delete_violations', { p_ids: ids });
-            state.violationSelected.clear();
+            ids.forEach(id => state.violationSelected.delete(id));
             showMessage(n + ' catatan dihapus.', false);
             await loadViolations();
         }, 'Hapus');
-    });
+    };
+    $('btnDeleteViolations').addEventListener('click', () => confirmDeleteViolations(selectedViolations().map(v => String(v.id))));
     $('btnClearViolations').addEventListener('click', () => confirmDialog('Hapus semua pelanggaran?', 'Seluruh log pelanggaran sekolah dari semua tanggal dihapus permanen, bukan hanya yang sedang tampil.' + releaseNote, async () => {
         const n = await rpc('guru_clear_violations');
         state.violationSelected.clear();
