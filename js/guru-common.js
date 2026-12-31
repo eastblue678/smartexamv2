@@ -13,7 +13,7 @@ const LOGIN_DOMAIN = 'smartexam.id';
 const loginEmail = npsn => `${npsn}@${LOGIN_DOMAIN}`;
 
 // Nomor layanan untuk tautan wa.me (format internasional, tanpa +).
-const ADMIN_WHATSAPP = '628563160457';
+const ADMIN_WHATSAPP = '6285604666992';
 const waLink = lines =>
     `https://wa.me/${ADMIN_WHATSAPP}?text=${encodeURIComponent(lines.join('\n'))}`;
 
