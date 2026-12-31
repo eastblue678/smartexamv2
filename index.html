@@ -384,6 +384,16 @@
         </div>
     </div>
 
+    <!-- Layar tunggu saat mulai ujian -->
+    <div id="queueScreen" role="status" class="hidden fixed inset-0 z-[250] flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-indigo-50 to-pink-50">
+        <div class="w-20 h-20 rounded-3xl bg-gradient-to-tr from-violet-600 via-purple-600 to-pink-500 text-white flex items-center justify-center shadow-xl shadow-purple-500/25 animate-pulse">
+            <i class="fas fa-hourglass-half text-3xl"></i>
+        </div>
+        <h2 id="queueTitle" class="mt-6 text-xl font-extrabold text-slate-800"></h2>
+        <p id="queueNote" class="mt-2 max-w-xs text-sm font-medium text-slate-600"></p>
+        <button type="button" id="queueButton" class="hidden mt-6 px-8 py-3.5 rounded-2xl bg-gradient-to-r from-violet-600 to-pink-500 text-white text-sm font-bold shadow-lg shadow-purple-500/25">Masuk ke Ujian</button>
+    </div>
+
     <!-- =====================================================
        WRAPPER UTAMA LAYAR UJIAN (FULLSCREEN & IFRAME SOAL)
        ===================================================== -->
@@ -584,7 +594,7 @@
     <!-- Supabase SDK & App Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/config.js"></script>
-    <script src="js/app.js?v=4"></script>
+    <script src="js/app.js?v=5"></script>
     <script src="js/guru-common.js?v=2"></script>
     <script src="js/guru-auth.js?v=3"></script>
 </body>
