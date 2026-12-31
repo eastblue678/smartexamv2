@@ -765,24 +765,13 @@ async function loadViolations() {
         $('violationRows').innerHTML = emptyRow(6, friendlyError(error), 'icon-database');
         return;
     }
-    fillSubjectOptions();
     renderViolations();
-}
-
-function fillSubjectOptions() {
-    const el = $('violationSubject');
-    const current = el.value;
-    const subjects = [...new Set(state.violations.map(v => v.subject).filter(Boolean))].sort();
-    el.replaceChildren(new Option('Semua mapel', ''), ...subjects.map(s => new Option(s, s)));
-    el.value = subjects.includes(current) ? current : '';
 }
 
 function filteredViolations() {
     const q = $('violationSearch').value.trim().toLowerCase();
     const day = $('violationDate').value;
-    const subject = $('violationSubject').value;
     return state.violations.filter(v => (!day || wibDate(v.created_at) === day)
-        && (!subject || v.subject === subject)
         && (!q || [v.student_name, v.student_nisn, v.student_class, v.student_room, v.subject, v.violation_type].some(x => String(x || '').toLowerCase().includes(q))))
         .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }
@@ -795,14 +784,14 @@ function setViolationDay(day) {
 
 function violationEmptyRow() {
     const day = $('violationDate').value;
-    if ($('violationSearch').value.trim() || $('violationSubject').value) return emptyRow(6, 'Tidak ada pelanggaran untuk filter ini.', 'icon-search');
+    if ($('violationSearch').value.trim()) return emptyRow(6, 'Tidak ada pelanggaran untuk filter ini.', 'icon-search');
     // Daftar dari database hanya memuat catatan terbaru.
     const oldest = state.violations.at(-1);
     if (day && state.violations.length >= VIOLATION_LIMIT && day <= wibDate(oldest.created_at)) {
         return emptyRow(6, 'Catatan tanggal ini tidak termuat. Hanya ' + VIOLATION_LIMIT + ' pelanggaran terbaru yang ditampilkan.', 'icon-calendar-x');
     }
     return '<tr><td colspan="6" class="c-empty !py-16 text-center"><i class="icon-shield-check text-5xl mb-3 !block mx-auto w-fit text-emerald-300"></i>'
-        + '<p class="text-base font-bold text-slate-700">' + (day ? 'Tidak ada pelanggaran pada tanggal ' + esc(day) : 'Belum ada pelanggaran tercatat') + '</p>'
+        + '<p class="text-base font-bold text-slate-700">' + (day ? 'Tidak ada pelanggaran pada ' + fmtDay(day + 'T00:00:00+07:00') : 'Belum ada pelanggaran tercatat') + '</p>'
         + '<p class="text-sm text-slate-500 mt-1">Siswa terpantau aman dan tertib.</p></td></tr>';
 }
 
@@ -832,7 +821,8 @@ function renderViolations() {
         + '<td class="c-info text-slate-800" data-label="Mapel">' + esc(v.subject) + '</td>'
         + '<td class="c-info" data-label="Pelanggaran"><div class="flex flex-wrap items-center gap-x-2 gap-y-1"><span class="pill bg-rose-50 text-rose-700 uppercase !whitespace-normal">' + esc(v.violation_type) + '</span> '
         + (v.action_taken === 'BLOCKED' ? '<span class="pill bg-rose-600 text-white"><i class="icon-ban text-sm"></i>Diblokir</span>' : '<span class="pill bg-amber-50 text-amber-800 border-amber-200">Peringatan</span>') + '</div></td>'
-        + '<td class="c-act">' + (v.action_taken === 'BLOCKED' ? actionButton('data-unblock="' + esc(v.student_nisn) + '"', 'icon-lock-open', 'Buka blokir', v.student_name, 'wide') : '') + '</td></tr>').join('')
+        + '<td class="c-act">' + (v.action_taken === 'BLOCKED' ? actionButton('data-unblock="' + esc(v.student_nisn) + '"', 'icon-lock-open', 'Buka blokir', v.student_name, 'wide') : '')
+        + actionButton('data-violation-del="' + esc(v.id) + '"', 'icon-trash-2', 'Hapus', 'pelanggaran ' + v.student_name, 'red') + '</td></tr>').join('')
         : violationEmptyRow();
 }
 
@@ -1256,7 +1246,7 @@ function bindEvents() {
         showMessage(n + ' sesi dihapus.', false);
         await loadLive();
     }, 'Reset Semua'));
-    [['violationSearch', 'input'], ['violationDate', 'change'], ['violationSubject', 'change']].forEach(([id, type]) =>
+    [['violationSearch', 'input'], ['violationDate', 'change']].forEach(([id, type]) =>
         $(id).addEventListener(type, () => { state.violationPage = 1; renderViolations(); }));
     document.querySelectorAll('[data-violation-filter]').forEach(b => b.addEventListener('click', () => {
         setViolationDay(b.dataset.violationFilter === 'today' ? todayWib() : '');
@@ -1274,22 +1264,25 @@ function bindEvents() {
         renderViolations();
     });
     $('violationRows').addEventListener('click', e => {
-        const b = e.target.closest('button[data-unblock]');
+        const b = e.target.closest('button');
         if (!b) return;
+        if (b.dataset.violationDel) return confirmDeleteViolations([b.dataset.violationDel]);
         const v = state.violations.find(x => x.student_nisn === b.dataset.unblock);
         confirmUnblock([{ nisn: v.student_nisn, full_name: v.student_name }], loadViolations);
     });
     $('btnPrintViolations').addEventListener('click', printViolations);
     const releaseNote = ' Siswa terblokir yang pelanggarannya habis akan aktif kembali. Cetak berita acara dulu jika perlu.';
-    $('btnDeleteViolations').addEventListener('click', () => {
-        const ids = selectedViolations().map(v => String(v.id));
-        confirmDialog('Hapus ' + ids.length + ' pelanggaran?', 'Catatan terpilih dihapus permanen.' + releaseNote, async () => {
+    const confirmDeleteViolations = ids => {
+        const one = ids.length === 1 && state.violations.find(v => String(v.id) === ids[0]);
+        confirmDialog('Hapus ' + ids.length + ' pelanggaran?', (one ? 'Catatan ' + one.student_name + ' (' + one.subject + ', ' + fmtDay(one.created_at) + ' ' + fmtTime(one.created_at) + ' WIB)' : 'Catatan terpilih')
+            + ' dihapus permanen.' + releaseNote, async () => {
             const n = await rpc('guru_delete_violations', { p_ids: ids });
-            state.violationSelected.clear();
+            ids.forEach(id => state.violationSelected.delete(id));
             showMessage(n + ' catatan dihapus.', false);
             await loadViolations();
         }, 'Hapus');
-    });
+    };
+    $('btnDeleteViolations').addEventListener('click', () => confirmDeleteViolations(selectedViolations().map(v => String(v.id))));
     $('btnClearViolations').addEventListener('click', () => confirmDialog('Hapus semua pelanggaran?', 'Seluruh log pelanggaran sekolah dari semua tanggal dihapus permanen, bukan hanya yang sedang tampil.' + releaseNote, async () => {
         const n = await rpc('guru_clear_violations');
         state.violationSelected.clear();

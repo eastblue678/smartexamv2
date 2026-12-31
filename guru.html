@@ -132,16 +132,21 @@
         .sel-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
         .sel-actions:not(:has(> button:not(.hidden))) { display:none; }
 
-        /* Kolom pendek ikut di tengah seperti headernya; nama, ID, dan waktu tetap rata kiri supaya mudah dibaca. */
+        /* Isi kolom di tengah seperti headernya. Nama tetap rata kiri, tetapi kolomnya pas selebar isi supaya header tepat di atasnya. */
         @media screen and (min-width:1280px) {
-            .data .c-act { width:1%; }
-            .data td.c-status, .data td:is([data-label="Keterangan"],[data-label="Mapel"],[data-label="Perangkat"],[data-label="Terlihat"],[data-label="Durasi"],[data-label="Token"]) { text-align:center; }
-            .data td[data-label="Perangkat"] .baris { justify-content:center; }
+            .data .c-act, .data .c-main { width:1%; }
+            .data .c-act { padding-right:1.15rem; }
+            .data td.c-main p { width:max-content; max-width:20rem; white-space:normal; }
+            .data td.c-main > div { flex-wrap:nowrap; white-space:nowrap; }
+            .data td[data-label="ID Peserta"] { width:1%; padding-right:1.5rem; white-space:nowrap; }
+            .data td.c-status, .data td:is([data-label="Keterangan"],[data-label="Mapel"],[data-label="Perangkat"],[data-label="Terlihat"],[data-label="Durasi"],[data-label="Token"],[data-label="Token dibuka"],[data-label="Waktu"],[data-label="Pelanggaran"]) { text-align:center; }
+            .data td:is([data-label="Perangkat"],[data-label="Token dibuka"],[data-label="Waktu"]) .baris, .data td[data-label="Pelanggaran"] > div { justify-content:center; }
         }
 
         /* HP dan tablet: setiap baris tabel menjadi kartu, semua data dan tombol langsung terlihat. */
         @media screen and (min-width:1280px) and (max-width:1365px) {
             .data th, .data td { padding-left:.5rem; padding-right:.5rem; }
+            .data td.c-main p { max-width:16rem; }
         }
         @media screen and (max-width:1279px) {
             .data, .data tbody { display:block; }
@@ -412,24 +417,25 @@
 
                 <!-- ============ LOG PELANGGARAN ============ -->
                 <section id="page-violations" class="page hidden space-y-4">
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
-                            <div class="tabs col-span-2 sm:w-auto" role="group" aria-label="Saring pelanggaran">
+                    <div class="space-y-2.5">
+                        <div class="flex flex-col sm:flex-row sm:flex-wrap gap-2.5">
+                            <div class="tabs" role="group" aria-label="Saring pelanggaran">
                                 <button type="button" data-violation-filter="today">Hari Ini</button>
                                 <button type="button" data-violation-filter="all">Semua Pelanggaran</button>
                             </div>
-                            <div class="relative col-span-2 sm:w-72">
+                            <div class="relative sm:flex-1 sm:min-w-[14rem]">
                                 <i class="icon-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
-                                <input id="violationSearch" type="search" placeholder="Cari nama, kelas, ruang, mapel" aria-label="Cari pelanggaran" class="field pl-9">
+                                <input id="violationSearch" type="search" placeholder="Cari nama, kelas, ruang, mapel" aria-label="Cari pelanggaran" class="field pl-9 h-full">
                             </div>
-                            <input id="violationDate" type="date" class="field col-span-2 min-[375px]:col-span-1 sm:w-auto" aria-label="Tanggal pelanggaran" title="Tanggal pelanggaran">
-                            <select id="violationSubject" class="field col-span-2 min-[375px]:col-span-1 sm:w-auto" aria-label="Mata pelajaran"></select>
+                            <input id="violationDate" type="date" class="field sm:w-44" aria-label="Tanggal pelanggaran" title="Tanggal pelanggaran">
                         </div>
-                        <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <button type="button" id="btnPrintViolations" class="primary w-full sm:w-auto"><i class="icon-printer"></i><span>Cetak Berita Acara</span></button>
                             <button type="button" id="btnLetterhead" class="ghost"><i class="icon-file-badge"></i>Atur Kop</button>
-                            <button type="button" id="btnPrintViolations" class="primary"><i class="icon-printer"></i><span>Cetak Berita Acara</span></button>
-                            <div class="sel-actions"><button type="button" id="btnDeleteViolations" class="danger hidden"><i class="icon-trash-2"></i><span></span></button></div>
-                            <button type="button" id="btnClearViolations" class="danger-quiet ml-auto md:ml-0"><i class="icon-trash-2"></i>Hapus Semua</button>
+                            <div class="flex flex-wrap items-center justify-end gap-2.5 ml-auto">
+                                <div class="sel-actions"><button type="button" id="btnDeleteViolations" class="danger hidden"><i class="icon-trash-2"></i><span></span></button></div>
+                                <button type="button" id="btnClearViolations" class="danger-quiet"><i class="icon-trash-2"></i>Hapus Semua</button>
+                            </div>
                         </div>
                     </div>
                     <div class="card overflow-hidden"><div class="overflow-x-auto">
@@ -630,6 +636,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/config.js"></script>
     <script src="js/guru-common.js"></script>
-    <script src="js/guru.js?v=13"></script>
+    <script src="js/guru.js?v=14"></script>
 </body>
 </html>
