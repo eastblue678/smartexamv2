@@ -36,6 +36,7 @@ const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
 
 // Data ujian disimpan di memori, tidak ditanam ke atribut HTML.
 let activeExams = new Map();
+let resumableExamIds = new Set();
 let isStartingExam = false;
 
 function escapeHtml(value) {
@@ -66,7 +67,6 @@ window.onload = () => {
     }
 
     fetchIP();
-    loadSchoolOptions(); // Memuat daftar sekolah dinamis dari Supabase
 };
 
 async function fetchIP() {
@@ -91,6 +91,57 @@ window.addEventListener('online', () => {
 });
 
 /* =====================================================
+   PENGATUR LONJAKAN: JEDA ACAK & COBA ULANG
+   ===================================================== */
+const LOGIN_DELAY_MS = 5000;        // jeda acak saat login
+const START_QUEUE_MS = 15000;       // antrean acak saat mulai ujian
+const REQUEST_TIMEOUT_MS = 12000;
+const RETRY_DELAYS_MS = [2000, 4000, 8000];
+const CLOCK_MAX_AGE_MS = 30 * 60000;
+const CONFIG_MAX_AGE_MS = 10 * 60000;
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// Hanya gangguan sementara yang diulang. Penolakan dari database tidak.
+function isTemporaryFailure(result) {
+    if (!result.error) return false;
+    const status = Number(result.status) || 0;
+    return status === 0 || status === 408 || status === 429 || status >= 500;
+}
+
+// request membuat permintaan baru setiap dipanggil dan harus aman diulang.
+// Jeda diacak supaya perangkat yang gagal bersamaan tidak mencoba bersamaan lagi.
+async function withRetry(request, onRetry, delays = RETRY_DELAYS_MS) {
+    for (let attempt = 0; ; attempt++) {
+        const result = await sendOnce(request);
+        if (!isTemporaryFailure(result) || attempt >= delays.length) return result;
+
+        onRetry?.();
+        await wait(delays[attempt] * (0.75 + Math.random() * 0.5));
+    }
+}
+
+async function sendOnce(request) {
+    let timer;
+    const timeout = new Promise(resolve => {
+        timer = setTimeout(() => resolve({
+            data: null, status: 0, error: new Error('Server tidak menjawab.')
+        }), REQUEST_TIMEOUT_MS);
+    });
+
+    try {
+        const query = request();
+        // Coba ulang bawaan supabase-js dimatikan karena jedanya tidak diacak.
+        if (typeof query.retry === 'function') query.retry(false);
+        return await Promise.race([query, timeout]);
+    } catch (error) {
+        return { data: null, status: 0, error };
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/* =====================================================
    NOTIFICATION SYSTEM
    ===================================================== */
 function showNotif(msg, type = 'info') {
@@ -113,6 +164,8 @@ function showNotif(msg, type = 'info') {
 /* =====================================================
    AUTHENTICATION LOGIC (SUPABASE DIRECT)
    ===================================================== */
+let loginDelayed = false;
+
 async function handleLogin(e) {
     e.preventDefault();
     const selectedNpsn = document.getElementById('selectedNpsnValue')?.value.trim() || "";
@@ -126,17 +179,30 @@ async function handleLogin(e) {
     }
 
     btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Memverifikasi...';
-    
+    const showProgress = text => {
+        btn.innerHTML = `<i class="fas fa-spinner fa-spin mr-2"></i> ${text}`;
+    };
+    showProgress('Memeriksa data Anda...');
+
     try {
-        const { data: student, error: studentError } = await db
+        // Cukup sekali per kunjungan, supaya salah ketik NISN tidak menunggu lagi.
+        if (!loginDelayed) {
+            loginDelayed = true;
+            await wait(Math.random() * LOGIN_DELAY_MS);
+        }
+
+        const { data: student, error: studentError } = await withRetry(() => db
            .from('students')
            .select('nisn, school_npsn, full_name, class_name, room_name, grade_level, description, account_status')
            .eq('nisn', nisnInput)
            .eq('school_npsn', selectedNpsn)
-           .maybeSingle();
+           .maybeSingle(),
+           () => showProgress('Server ramai, mencoba lagi...'));
 
-        if (studentError || !student) {
+        // Gangguan koneksi jangan dilaporkan sebagai NISN salah.
+        if (studentError) throw studentError;
+
+        if (!student) {
             showNotif('NISN tidak ditemukan pada sekolah tersebut', 'error');
             return;
         }
@@ -172,11 +238,12 @@ async function handleLogin(e) {
         const cleanSchoolName = schoolInputText.split('(')[0].trim();
         document.getElementById('studentSchool').innerText = cleanSchoolName;
 
-        await fetchAndRenderActiveExams(student);
-        showNotif('Identitas terverifikasi', 'success');
+        if (await fetchAndRenderActiveExams(student)) {
+            showNotif('Identitas terverifikasi', 'success');
+        }
     
     } catch (err) {
-        showNotif('Gagal terhubung ke database ujian', 'error');
+        showNotif('Gagal terhubung ke server. Periksa koneksi, lalu coba lagi.', 'error');
         console.error(err);
     } finally {
         btn.disabled = false;
@@ -188,9 +255,13 @@ async function handleLogin(e) {
    MULTI-EXAM DASHBOARD RENDERER
    ===================================================== */
 
+let examListStudent = null;
+
+// Mengembalikan true jika daftar berhasil dimuat.
 async function fetchAndRenderActiveExams(student) {
     const container = document.getElementById('examContainer');
-    if (!container) return;
+    if (!container) return false;
+    examListStudent = student;
 
     container.innerHTML = `
         <div class="p-3 text-center text-xs text-slate-500">
@@ -199,29 +270,36 @@ async function fetchAndRenderActiveExams(student) {
         </div>`;
 
     try {
-        // Jadwal ACTIVE = token masih bisa dipakai untuk mulai.
-        const { data: openExams, error } = await db
-            .from('exam_view')
-            .select('*')
-            .eq('school_npsn', student.school_npsn)
-            .eq('exam_status', 'ACTIVE');
+        const [examResult, sessionResult, now] = await Promise.all([
+            // Jadwal ACTIVE = token masih bisa dipakai untuk mulai.
+            withRetry(() => db
+                .from('exam_view')
+                .select('*')
+                .eq('school_npsn', student.school_npsn)
+                .eq('exam_status', 'ACTIVE')),
+            withRetry(() => db
+                .from('exam_sessions')
+                .select('exam_id, status, created_at')
+                .eq('school_npsn', student.school_npsn)
+                .eq('student_nisn', student.nisn)),
+            getServerNow(),
+            // Diambil sekarang supaya tidak diminta lagi saat menekan Mulai.
+            // Jika gagal, dicoba lagi saat ujian dimulai.
+            loadExamConfig().catch(err => console.error(err))
+        ]);
+        const { data: openExams, error } = examResult;
+        const { data: sessions, error: sessionError } = sessionResult;
 
         if (error) throw error;
+        if (now === null) throw new Error('Jam server tidak terbaca.');
 
-        // Status sesi siswa untuk label daftar. Jika gagal dibaca, daftar tetap
-        // tampil dan database tetap menolak sesi yang sudah ditutup.
-        const { data: sessions, error: sessionError } = await db
-            .from('exam_sessions')
-            .select('exam_id, status, created_at')
-            .eq('school_npsn', student.school_npsn)
-            .eq('student_nisn', student.nisn);
-
+        // Jika status sesi gagal dibaca, daftar tetap tampil dan database tetap
+        // menolak sesi yang sudah ditutup.
         if (sessionError) console.error('Gagal membaca status sesi:', sessionError);
 
         const sessionByExam = new Map(
             (sessions || []).map(row => [String(row.exam_id), row])
         );
-        const now = await getServerNow();
 
         // Siswa yang sudah mulai tetap bisa melanjutkan setelah akses token ditutup,
         // selama durasinya masih tersisa.
@@ -232,11 +310,11 @@ async function fetchAndRenderActiveExams(student) {
         let resumeExams = [];
 
         if (resumeIds.length) {
-            const { data, error: resumeError } = await db
+            const { data, error: resumeError } = await withRetry(() => db
                 .from('exam_view')
                 .select('*')
                 .eq('school_npsn', student.school_npsn)
-                .in('exam_id', resumeIds);
+                .in('exam_id', resumeIds));
 
             if (resumeError) console.error('Gagal memuat ujian yang belum selesai:', resumeError);
 
@@ -307,9 +385,12 @@ async function fetchAndRenderActiveExams(student) {
                         Silakan tunggu hingga proktor membuka sesi ujian.
                     </p>
                 </div>`;
-            return;
+            return true;
         }
 
+        resumableExamIds = new Set(validExams
+            .map(exam => String(exam.exam_id))
+            .filter(id => isOpenSession(sessionByExam.get(id))));
         activeExams = new Map(validExams.map(exam => [String(exam.exam_id), exam]));
 
         let htmlContent = '<div class="space-y-3 text-left">';
@@ -361,6 +442,7 @@ async function fetchAndRenderActiveExams(student) {
 
         htmlContent += '</div>';
         container.innerHTML = htmlContent;
+        return true;
 
     } catch (err) {
         console.error('Gagal memuat jadwal ujian:', err);
@@ -372,9 +454,11 @@ async function fetchAndRenderActiveExams(student) {
                     Gagal Memuat Jadwal Ujian
                 </div>
                 <p class="text-[10px] text-slate-500 mt-0.5">
-                    Periksa koneksi database Anda.
+                    Server sedang ramai atau koneksi terputus.
                 </p>
+                <button type="button" onclick="fetchAndRenderActiveExams(examListStudent)" class="mt-3 px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold">Coba Lagi</button>
             </div>`;
+        return false;
     }
 }
 // Sesi yang sudah dimulai dan belum selesai atau diblokir.
@@ -383,18 +467,33 @@ function isOpenSession(session) {
 }
 
 // Jam server dari header Date, supaya sisa waktu tidak bergantung jam perangkat.
+// Cukup dibaca sekali, lalu dihitung maju. Mengembalikan null jika server tidak terjangkau.
+let serverClock = null;
+
 async function getServerNow() {
-    try {
+    if (serverClock) {
+        // Ambil yang terbesar agar memundurkan jam perangkat tidak menambah waktu.
+        const elapsed = Math.max(Date.now() - serverClock.date, performance.now() - serverClock.perf);
+        if (elapsed < CLOCK_MAX_AGE_MS) return serverClock.server + elapsed;
+    }
+
+    const { data: serverTime, error } = await withRetry(async () => {
         const response = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/plans?select=code&limit=1`, {
             headers: { apikey: CONFIG.SUPABASE_ANON_KEY },
             cache: 'no-store'
         });
-        const serverTime = Date.parse(response.headers.get('Date'));
-        if (Number.isFinite(serverTime)) return serverTime;
-    } catch (err) {
-        console.error('Gagal membaca jam server:', err);
+        return { data: Date.parse(response.headers.get('Date')), error: null };
+    });
+
+    if (error) {
+        console.error('Gagal membaca jam server:', error);
+        return null;
     }
-    return Date.now();
+    // Server menjawab tanpa jam: satu-satunya pilihan adalah jam perangkat.
+    if (!Number.isFinite(serverTime)) return Date.now();
+
+    serverClock = { server: serverTime, date: Date.now(), perf: performance.now() };
+    return serverTime;
 }
 
 // Setiap siswa mendapat durasi penuh sejak pertama masuk (created_at sesi).
@@ -471,6 +570,43 @@ function formatExamTimeRange(startValue, endValue) {
 /* =====================================================
    EXAM RUNTIME CONTROLLER
    ===================================================== */
+// Layar tunggu saat mulai ujian. Sesi belum dibuat, jadi waktu ujian belum berjalan.
+function showQueue(title, note = '') {
+    document.getElementById('queueTitle').textContent = title;
+    document.getElementById('queueNote').textContent = note;
+    document.getElementById('queueButton').classList.add('hidden');
+    document.getElementById('queueScreen').classList.replace('hidden', 'flex');
+}
+
+function hideQueue() {
+    document.getElementById('queueScreen').classList.replace('flex', 'hidden');
+}
+
+const showServerBusy = () => showQueue('Server sedang ramai', 'Mencoba kembali otomatis. Jangan menutup halaman ini.');
+
+async function waitInQueue(ms) {
+    const until = Date.now() + ms;
+    for (let left = ms; left > 0; left = until - Date.now()) {
+        showQueue('Menyiapkan ujian Anda', `Masuk dalam ${Math.ceil(left / 1000)} detik. Waktu ujian belum berjalan.`);
+        await wait(Math.min(left, 1000));
+    }
+}
+
+// Layar penuh bisa tertutup selama menunggu, dan browser hanya mengizinkannya
+// dibuka lagi lewat sentuhan siswa.
+async function confirmReady(hadFullscreen) {
+    const ready = () => !document.hidden && (!hadFullscreen || isIOS || document.fullscreenElement);
+
+    while (!ready()) {
+        showQueue('Ujian Anda sudah siap', 'Tekan tombol di bawah untuk masuk.');
+        const button = document.getElementById('queueButton');
+        button.classList.remove('hidden');
+        await new Promise(resolve => { button.onclick = resolve; });
+        // Jika layar penuh ditolak, siswa tetap boleh masuk seperti sebelumnya.
+        hadFullscreen = await enterFullscreen();
+    }
+}
+
 async function selectAndStartExam(examId) {
     const exam = activeExams.get(String(examId));
     if (!exam) return;
@@ -493,18 +629,26 @@ async function selectAndStartExam(examId) {
 
     try {
         // Diminta sebelum proses jaringan, selagi masih dianggap klik pengguna.
-        await enterFullscreen();
+        const hadFullscreen = await enterFullscreen();
 
         sessionData.exam_id = String(examId);
         sessionData.subject = exam.subject || '';
         sessionData.exit_token = exam.exit_token || '';
         examLink = exam.exam_link || '';
 
-        showNotif('Token valid! Menyiapkan sesi ujian...', 'success');
+        // Yang melanjutkan ujian tidak mengantre karena waktunya sudah berjalan.
+        // Begitu juga jika token hampir ditutup.
+        const clock = serverClock ? await getServerNow() : null;
+        const closingSoon = clock === null || Date.parse(exam.end_time) - clock < 60000;
 
-        // Ambil konfigurasi sebelum sesi dimulai.
+        if (!resumableExamIds.has(String(examId)) && !closingSoon) {
+            await waitInQueue(Math.random() * START_QUEUE_MS);
+        }
+        showQueue('Membuka ujian...', 'Jangan menutup halaman ini.');
+
+        // Konfigurasi biasanya sudah diambil saat login.
         try {
-            await loadExamConfig();
+            await loadExamConfig(showServerBusy);
         } catch (err) {
             console.error(err);
             showNotif('Konfigurasi ujian gagal dimuat.', 'error');
@@ -514,13 +658,12 @@ async function selectAndStartExam(examId) {
 
         // Jadwal hanya membatasi kapan token bisa dipakai untuk mulai.
         // Siswa yang sudah mulai melanjutkan sisa durasinya.
-        const { data: session, error: sessionError } = await db
+        // Semua sesi siswa dibaca sekaligus, termasuk untuk memeriksa perangkat lain.
+        const { data: sessions, error: sessionError } = await withRetry(() => db
             .from('exam_sessions')
-            .select('status, created_at')
+            .select('exam_id, status, created_at, device_info')
             .eq('school_npsn', sessionData.npsn)
-            .eq('student_nisn', sessionData.nisn)
-            .eq('exam_id', String(examId))
-            .maybeSingle();
+            .eq('student_nisn', sessionData.nisn), showServerBusy);
 
         if (sessionError) {
             console.error(sessionError);
@@ -529,8 +672,15 @@ async function selectAndStartExam(examId) {
             return;
         }
 
+        const session = sessions.find(row => String(row.exam_id) === String(examId)) || null;
         const now = await getServerNow();
         const checkedAt = Date.now();
+
+        if (now === null) {
+            showNotif('Jam server gagal dibaca. Periksa koneksi, lalu coba lagi.', 'error');
+            leaveFullscreen();
+            return;
+        }
 
         if (!session && Date.parse(exam.end_time) <= now) {
             showNotif('Waktu akses token ujian ini sudah ditutup.', 'error');
@@ -546,8 +696,11 @@ async function selectAndStartExam(examId) {
             return;
         }
 
+        await confirmReady(hadFullscreen);
+        showQueue('Membuka ujian...', 'Jangan menutup halaman ini.');
+
         // Soal baru ditampilkan setelah sesi berhasil dicatat.
-        const saved = await recordSessionToSupabase('ONLINE');
+        const saved = await recordSessionToSupabase('ONLINE', sessions);
 
         if (!saved) {
             // Jika modal keamanan tampil, biarkan modal itu yang menutup sesi.
@@ -565,6 +718,7 @@ async function selectAndStartExam(examId) {
         if (iframe) iframe.src = examLink;
 
         isExamActive = true;
+        sessionStorage.setItem('smartExam_sedangUjian', '1'); // dibaca layar pembuka
         aktifkanWakeLock();
 
         startHeartbeat();
@@ -575,6 +729,7 @@ async function selectAndStartExam(examId) {
 
     } finally {
         isStartingExam = false;
+        hideQueue();
     }
 }
 
@@ -704,15 +859,19 @@ function tampilkanModalWaktuHabis() {
 /* =====================================================
    membaca _config
    ===================================================== */
-async function loadExamConfig() {
+let configLoaded = { npsn: '', at: 0 };
+
+async function loadExamConfig(onRetry) {
     const npsn = String(sessionData.npsn || '').trim();
 
     if (!npsn) throw new Error('NPSN sekolah tidak ditemukan.');
 
-    const { data, error } = await db
+    if (configLoaded.npsn === npsn && Date.now() - configLoaded.at < CONFIG_MAX_AGE_MS) return;
+
+    const { data, error } = await withRetry(() => db
         .from('_config')
         .select('school_npsn, key, value')
-        .in('school_npsn', [npsn, 'GLOBAL']);
+        .in('school_npsn', [npsn, 'GLOBAL']), onRetry);
 
     if (error) throw error;
 
@@ -752,14 +911,14 @@ async function loadExamConfig() {
     sessionData.minExitMinutes =
         Math.max(0, parseInt(config.min_exit_minutes || '0', 10) || 0);
 
+    configLoaded = { npsn, at: Date.now() };
+
     console.log('CONFIG AKTIF:', {
         npsn,
         allow_multi_device: sessionData.allow_multi_device,
         auto_kick_enabled: sessionData.auto_kick_enabled,
         max_violation: sessionData.max_violation
     });
-
-    return config;
 }
 
 function getSmartExamDeviceId() {
@@ -775,7 +934,8 @@ function getSmartExamDeviceId() {
 /* =====================================================
    HEARTBEAT & SESSION MANAGEMENT (SUPABASE UPSERT)
    ===================================================== */
-async function recordSessionToSupabase(status = 'ONLINE') {
+// sessions: semua sesi siswa ini yang baru saja dibaca dari database.
+async function recordSessionToSupabase(status, sessions) {
     sessionData.lastSessionError = '';
 
     try {
@@ -788,16 +948,7 @@ async function recordSessionToSupabase(status = 'ONLINE') {
         ].join(' | ');
 
         if (!sessionData.allow_multi_device) {
-            const { data: sessions, error: checkError } = await db
-                .from('exam_sessions')
-                .select('device_info, status')
-                .eq('school_npsn', sessionData.npsn)
-                .eq('student_nisn', sessionData.nisn)
-                .in('status', ['ONLINE', 'AWAY']);
-
-            if (checkError) throw checkError;
-
-            const otherDevice = (sessions || []).some(row => {
+            const otherDevice = sessions.filter(isOpenSession).some(row => {
                 const match = String(row.device_info || '')
                     .match(/device_id=([^\s|]+)/i);
 
@@ -816,7 +967,8 @@ async function recordSessionToSupabase(status = 'ONLINE') {
             }
         }
 
-        const { data: saved, error } = await db
+        // Aman diulang: baris yang sudah tersimpan hanya diperbarui.
+        const { data: saved, error } = await withRetry(() => db
             .from('exam_sessions')
             .upsert({
                 school_npsn: sessionData.npsn,
@@ -833,7 +985,7 @@ async function recordSessionToSupabase(status = 'ONLINE') {
                 onConflict: 'student_nisn,exam_id'
             })
             .select('created_at')
-            .maybeSingle();
+            .maybeSingle(), showServerBusy);
 
         if (error) throw error;
 
@@ -848,7 +1000,7 @@ async function recordSessionToSupabase(status = 'ONLINE') {
         return false;
     }
 }
-// Setiap 15 detik memeriksa apakah sesi masih ada, dan setiap 60 detik
+// Setiap 30 detik memeriksa apakah sesi masih ada, dan setiap 60 detik
 // memperbarui statusnya. Sesi tidak dibuat ulang: jika proktor meresetnya,
 // siswa dikeluarkan.
 function startHeartbeat() {
@@ -864,7 +1016,7 @@ function startHeartbeat() {
         ticks += 1;
         const examId = String(sessionData.exam_id);
         const createdAt = sessionData.session_created_at;
-        const updating = sessionData.heartbeat_enabled && ticks % 4 === 0;
+        const updating = sessionData.heartbeat_enabled && ticks % 2 === 0;
         let query = db.from('exam_sessions');
 
         if (updating) {
@@ -912,7 +1064,7 @@ function startHeartbeat() {
         if (!sessionData.allow_multi_device && device && device[1] !== getSmartExamDeviceId()) {
             handleSessionExpired('Akun ini sedang digunakan pada perangkat lain.');
         }
-    }, 15000);
+    }, 30000);
 }
 
 function handleSessionExpired(message, title = 'Akses Ditolak') {
@@ -1455,14 +1607,14 @@ async function konfirmasiKeluar(e) {
 
 async function saveSessionStatus(status) {
     try {
-        const { error } = await db
+        const { error } = await withRetry(() => db
             .from('exam_sessions')
             .update({
                 status,
                 last_seen: new Date().toISOString()
             })
             .eq('student_nisn', sessionData.nisn)
-            .eq('exam_id', sessionData.exam_id);
+            .eq('exam_id', sessionData.exam_id), null, [1000, 2000, 4000]);
 
         // Sesi yang sudah ditutup di database tidak perlu disimpan ulang.
         if (error && !String(error.message).includes('Sesi ujian sudah ditutup')) {
@@ -1495,6 +1647,7 @@ async function resetExamSession(finalStatus = null) {
     }
 
     isExamActive = false;
+    sessionStorage.removeItem('smartExam_sedangUjian');
     window.isForceClosing = false;
     violationProcessing = false;
 
@@ -1595,42 +1748,72 @@ async function resetExamSession(finalStatus = null) {
 /* =====================================================
    SCHOOL AUTOCOMPLETE (MULTI-SCHOOL)
    ===================================================== */
+// role: 'student', 'teacher', atau '' untuk kembali ke pilihan peran.
 function switchLoginRole(role) {
-    const studentBtn = document.getElementById('tabStudentBtn');
-    const teacherBtn = document.getElementById('tabTeacherBtn');
-    const studentSec = document.getElementById('loginSection');
-    const teacherSec = document.getElementById('teacherLoginSection');
-    if (!studentBtn || !teacherBtn || !studentSec || !teacherSec) return;
+    const show = (id, visible) => document.getElementById(id)?.classList.toggle('hidden', !visible);
+    show('rolePicker', !role);
+    show('roleBar', !!role);
+    show('loginSection', role === 'student');
+    show('teacherLoginSection', role === 'teacher');
 
-    if (role === 'student') {
-        studentBtn.className = "py-2.5 text-xs font-bold rounded-xl transition-all bg-white text-purple-600 shadow-sm";
-        teacherBtn.className = "py-2.5 text-xs font-bold rounded-xl transition-all text-slate-600 hover:text-slate-900";
-        studentSec.classList.remove('hidden');
-        teacherSec.classList.add('hidden');
-    } else {
-        teacherBtn.className = "py-2.5 text-xs font-bold rounded-xl transition-all bg-white text-purple-600 shadow-sm";
-        studentBtn.className = "py-2.5 text-xs font-bold rounded-xl transition-all text-slate-600 hover:text-slate-900";
-        teacherSec.classList.remove('hidden');
-        studentSec.classList.add('hidden');
-    }
+    const label = document.getElementById('roleLabel');
+    if (label) label.textContent = role === 'teacher' ? 'Guru / Admin Sekolah' : 'Siswa';
+
+    // Hanya peran siswa yang diingat, supaya komputer lab tidak terbuka di login guru.
+    if (role === 'student') localStorage.setItem('smartExam_role', 'student');
+    else if (!role) localStorage.removeItem('smartExam_role');
+
+    // Alamat mengikuti pilihan agar muat ulang tetap di form yang sama.
+    const hash = { student: '#siswa', teacher: '#guru' }[role] || '';
+    history.replaceState(history.state, '', location.pathname + location.search + hash);
+
+    if (role === 'student') loadSchoolOptions();
 }
 
-window.allSchoolsData = [];
+// Urutan: tautan langsung (#siswa / #guru), pilihan terakhir di perangkat ini, lalu pilihan peran.
+function openRoleFromAddress() {
+    const fromHash = { '#siswa': 'student', '#guru': 'teacher' }[location.hash];
+    const remembered = localStorage.getItem('smartExam_role') || localStorage.getItem('smartExam_id');
+    switchLoginRole(fromHash || (remembered ? 'student' : ''));
+}
 
-async function loadSchoolOptions() {
+window.addEventListener('hashchange', openRoleFromAddress);
+
+window.allSchoolsData = null; // null = belum dimuat
+let schoolsRequest = null;
+
+// Daftar sekolah baru diminta saat form siswa dibuka, dan cukup sekali.
+function loadSchoolOptions() {
+    if (window.allSchoolsData || schoolsRequest) return;
+    schoolsRequest = fetchSchoolOptions().finally(() => { schoolsRequest = null; });
+}
+
+async function fetchSchoolOptions() {
     try {
-        const { data: schools, error } = await db
+        const { data: schools, error } = await withRetry(() => db
             .from('schools')
             .select('npsn, school_name')
-            .eq('is_active', true);
+            .eq('is_active', true));
 
         if (error) throw error;
-        if (schools) {
-            window.allSchoolsData = schools;
-        }
+        window.allSchoolsData = schools || [];
     } catch (err) {
         console.error("Gagal memuat daftar sekolah:", err);
     }
+
+    // Siswa sudah terlanjur mengetik sebelum daftar tiba.
+    const typed = document.getElementById('schoolSearchInput')?.value;
+    const chosen = document.getElementById('selectedNpsnValue')?.value;
+    if (!typed || chosen) return;
+    if (window.allSchoolsData) filterSchools(typed);
+    else showSchoolMessage('Daftar sekolah gagal dimuat. Periksa koneksi, lalu ketik lagi.');
+}
+
+function showSchoolMessage(text) {
+    const dropdown = document.getElementById('schoolDropdown');
+    if (!dropdown) return;
+    dropdown.innerHTML = `<div class="p-3 text-xs text-slate-500 font-semibold text-center">${escapeHtml(text)}</div>`;
+    dropdown.classList.remove('hidden');
 }
 
 function filterSchools(keyword) {
@@ -1644,6 +1827,12 @@ function filterSchools(keyword) {
             dropdown.classList.add('hidden');
             dropdown.innerHTML = '';
         }
+        return;
+    }
+
+    if (!window.allSchoolsData) {
+        showSchoolMessage('Memuat daftar sekolah...');
+        loadSchoolOptions();
         return;
     }
 
@@ -1743,3 +1932,5 @@ function logoutToLogin() {
 
     showNotif('Kembali ke menu login', 'info');
 }
+
+openRoleFromAddress();
