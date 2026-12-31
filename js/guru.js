@@ -151,7 +151,22 @@ function renderPager(name, p) {
 // Data sekolah kadang sudah berisi "Ruang 01" atau "Kelas 9A", jadi kata depannya tidak diulang.
 const withPrefix = (prefix, value) => prefix + ' ' + (String(value || '').trim().replace(new RegExp('^' + prefix + '\\s+', 'i'), '') || '-');
 
-const targetLabel = target => String(target || '').trim().toUpperCase() === 'ALL' ? 'Semua siswa' : 'Kelas ' + target;
+// Label target jadwal (hanya tampilan): 7A -> "Kelas 7A", KRISTEN9 -> "Kelas 9 Kristen", tanpa tingkat -> apa adanya.
+function targetLabel(target) {
+    let prefixed = false;
+    return String(target || '').split(',').map(part => {
+        const name = part.trim().replace(/^KELAS\s+/i, '');
+        if (name.toUpperCase() === 'ALL') return 'Semua siswa';
+        const group = name.match(/^([A-Z][A-Z ]*?)\s*(1[0-2]|[1-9])$/i);
+        const roman = /^(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)([^A-Z]|[A-Z]?$)/i.test(name);
+        if (!/^\d/.test(name) && !roman && !group) return name;
+        // Singkatan (IPA, PAK) tetap huruf besar.
+        const text = group && !roman ? group[2] + ' ' + group[1].replace(/[A-Z]{4,}/gi, w => w[0].toUpperCase() + w.slice(1).toLowerCase()) : name;
+        const label = (prefixed ? '' : 'Kelas ') + text;
+        prefixed = true;
+        return label;
+    }).filter(Boolean).join(', ') || '-';
+}
 
 function openModal(id) { $(id).classList.replace('hidden', 'flex'); }
 function closeModal(el) { (el.closest ? el.closest('.modal') : el).classList.replace('flex', 'hidden'); }
@@ -351,7 +366,7 @@ function examStatus(exam) {
     if (now < Date.parse(exam.start_time)) return ['Akan Datang', 'bg-sky-50 text-sky-700 border-sky-200'];
     if (now <= Date.parse(exam.end_time)) return ['Berlangsung', 'bg-emerald-700 text-white'];
     // Token tidak bisa dipakai lagi, tetapi siswa yang sudah masuk bisa masih mengerjakan.
-    return ['Token Ditutup', 'bg-rose-50 text-rose-700 border-rose-200'];
+    return ['Berakhir', 'bg-rose-50 text-rose-700 border-rose-200'];
 }
 
 function usageBar(label, used, max, icon) {
@@ -434,7 +449,7 @@ async function loadStudents() {
     renderStudents();
 }
 
-// Urutan semua tabel siswa: kelas, lalu nama A-Z. Angka dibaca sebagai angka (7A, 8B, 10A),
+// Urutan Data Siswa, Pantau Langsung, dan cetakan berita acara: kelas, lalu nama A-Z. Angka dibaca sebagai angka (7A, 8B, 10A),
 // termasuk angka Romawi (VII, VIII, IX, X). Siswa tanpa kelas di akhir.
 const collator = new Intl.Collator('id', { numeric: true, sensitivity: 'base' });
 const ROMAN = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12 };
@@ -766,10 +781,10 @@ function filteredViolations() {
     const q = $('violationSearch').value.trim().toLowerCase();
     const day = $('violationDate').value;
     const subject = $('violationSubject').value;
-    return sortByClass(state.violations.filter(v => (!day || wibDate(v.created_at) === day)
+    return state.violations.filter(v => (!day || wibDate(v.created_at) === day)
         && (!subject || v.subject === subject)
-        && (!q || [v.student_name, v.student_nisn, v.student_class, v.student_room, v.subject, v.violation_type].some(x => String(x || '').toLowerCase().includes(q)))),
-        'student_class', 'student_name');
+        && (!q || [v.student_name, v.student_nisn, v.student_class, v.student_room, v.subject, v.violation_type].some(x => String(x || '').toLowerCase().includes(q))))
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }
 
 // day: YYYY-MM-DD, atau '' untuk semua tanggal.
@@ -825,7 +840,7 @@ function renderViolations() {
 // Judul halaman dipakai browser sebagai nama file saat "Simpan sebagai PDF".
 async function printViolations() {
     const selected = selectedViolations();
-    const rows = selected.length ? selected : filteredViolations();
+    const rows = sortByClass(selected.length ? selected : filteredViolations(), 'student_class', 'student_name');
     if (!rows.length) return showMessage('Tidak ada pelanggaran untuk dicetak.');
 
     let kop = {};
